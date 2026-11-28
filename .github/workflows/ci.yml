@@ -138,7 +138,8 @@ jobs:
 
       - name: Build and test with Maven (macOS)
         if: runner.os == 'macOS'
-        run: mvn --batch-mode package --file pom.xml
+        # trace : name each quadric compared by TestGL_windows_egl, to locate a native crash
+        run: mvn --batch-mode package --file pom.xml -Dpanamagl.test.trace=true
 
       - name: Build and test with Maven (Windows)
         if: runner.os == 'Windows'
@@ -162,6 +163,20 @@ jobs:
           cp panama-gl-ui-awt/target/panamagl-platform.properties surefire-reports/ || true
           for report in */target/site/jacoco/jacoco.csv; do
             [ -f "$report" ] && cp "$report" "surefire-reports/jacoco-${report%%/*}.csv"
+          done
+
+      # A native crash of a forked JVM (e.g. in a driver) leaves hs_err_pid*.log and *.dumpstream
+      # files : print them in the log, and keep them with the reports
+      - name: Print JVM crash logs
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p surefire-reports
+          for log in $(find . -name "hs_err_pid*.log" -o -name "*.dumpstream" | grep -v "^./surefire-reports"); do
+            echo "::group::$log"
+            head -c 20000 "$log"
+            echo "::endgroup::"
+            cp "$log" surefire-reports/ || true
           done
 
       - name: Collect Surefire reports (Windows)

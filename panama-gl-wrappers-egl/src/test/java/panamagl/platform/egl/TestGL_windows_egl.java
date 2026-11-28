@@ -38,6 +38,16 @@ public class TestGL_windows_egl {
   static final int W = 64;
   static final int H = 64;
 
+  /** Names each test before it runs : a native crash kills the JVM before any report. */
+  @org.junit.Rule
+  public org.junit.rules.TestWatcher names = new org.junit.rules.TestWatcher() {
+    @Override
+    protected void starting(org.junit.runner.Description description) {
+      System.err.println("TestGL_windows_egl : " + description.getMethodName());
+      System.err.flush();
+    }
+  };
+
   @Before
   public void eglPlatform() {
     if (EGLLibraries.OS.current() == EGLLibraries.OS.WINDOWS)
@@ -174,6 +184,8 @@ public class TestGL_windows_egl {
               for (int shape = 0; shape < 5; shape++) {
                 String name = "shape " + shape + ", style " + style + ", normals " + normal
                     + ", orientation " + orientation + ", texture " + texture;
+                if (TRACE)
+                  System.err.println("TestGL_windows_egl : " + name);
                 float[] expected = feedback(lib, shape, style, normal, orientation, texture);
                 float[] actual = feedback(inJava, shape, style, normal, orientation, texture);
                 // The GLU of SGI uses uninitialized normals for flat normals of spheres and
@@ -190,6 +202,9 @@ public class TestGL_windows_egl {
       context.destroy();
     }
   }
+
+  /** Print each quadric compared, with -Dpanamagl.test.trace=true. */
+  static final boolean TRACE = Boolean.getBoolean("panamagl.test.trace");
 
   /** Vertices in GL_3D_COLOR_TEXTURE feedback : x y z, r g b a, s t r q. */
   static final int VERTEX = 11;
