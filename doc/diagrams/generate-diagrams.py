@@ -118,7 +118,7 @@ def egl_gl_glext():
     s = Svg(1060, 640, "EGL in PanamaGL : EGL only replaces GLX, the GL and GLEXT calls do not change")
     # Java column
     s.box(30, 70, 300, 70, ["EGLContext", "creates the context, makes it current"], JAVA)
-    s.box(380, 70, 300, 70, ["GL_linux | GL_windows", "the GL binding of the ABI"], JAVA)
+    s.box(380, 70, 300, 70, ["GL_linux | GL_windows_egl", "the GL binding of the ABI"], JAVA)
     s.box(750, 70, 280, 70, ["FBO_linux | FBO_windows", "render target, glReadPixels"], JAVA)
     # EGL calls
     s.box(30, 200, 300, 160, ["EGL (libEGL)", "eglGetPlatformDisplay(SURFACELESS)",

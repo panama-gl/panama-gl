@@ -32,7 +32,6 @@ import panamagl.platform.egl.EGLLibraries.OS;
 import panamagl.platform.linux.FBO_linux;
 import panamagl.platform.linux.GL_linux;
 import panamagl.platform.windows.FBO_windows;
-import panamagl.platform.windows.GL_windows;
 
 /**
  * The factory of {@link EGLContext}s, on Linux, macOS and Windows. It is never selected by the OS :
@@ -50,9 +49,13 @@ import panamagl.platform.windows.GL_windows;
  * of Khronos with LP64 types. Mesa on macOS uses these headers too, not those of Apple, whose
  * <code>GLhandleARB</code> is a pointer : <code>GL_macOS</code> is the binding of the OpenGL
  * framework of Apple only (CGL).</li>
- * <li>Windows : <code>GL_windows</code> and <code>FBO_windows</code>, generated with the LLP64 types
- * of Windows (a C <code>long</code> has 32 bits), which the <code>opengl32.dll</code> of Mesa
- * exports.</li>
+ * <li>Windows : {@link GL_windows_egl} and <code>FBO_windows</code>, with the LLP64 types of
+ * Windows (a C <code>long</code> has 32 bits). <code>GL_windows_egl</code> resolves every function
+ * with <code>eglGetProcAddress</code>, OpenGL 1.x included : the Mesa builds for Windows are
+ * monolithic, <code>libEGL.dll</code> and <code>opengl32.dll</code> each contain their own copy of
+ * Mesa, and a function of <code>opengl32.dll</code> does not see the context made current by
+ * <code>libEGL.dll</code>. GLU : the matrices ({@link GLU_java}) and the quadrics
+ * ({@link GLU_quadrics}) are available, implemented in Java.</li>
  * </ul>
  *
  * The module depends on the wrappers of the three OS, so that its jar alone runs on any of them, as
@@ -169,7 +172,10 @@ public class PanamaEGLFactory extends APanamaGLFactory {
   /** @return the binding of the ABI of the OpenGL library used with EGL, resolving with EGL. */
   @Override
   public GL newGL() {
-    AGL gl = OS.current() == OS.WINDOWS ? new GL_windows() : new GL_linux();
+    // Windows : every function from libEGL.dll, as the opengl32.dll of Mesa has its own copy of Mesa
+    if (OS.current() == OS.WINDOWS)
+      return new GL_windows_egl(new GLFunctionLoader_egl());
+    AGL gl = new GL_linux();
     gl.setFunctionLoader(new GLFunctionLoader_egl());
     return gl;
   }

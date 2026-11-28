@@ -36,8 +36,10 @@ import panamagl.platform.windows.NativeLibLoader_windows.OpenGL;
  * <tr><td>macOS</td><td><code>libEGL.dylib</code> of Mesa, installed by Homebrew</td><td>
  * <code>libGL.dylib</code> of Mesa</td><td>exception : <code>brew install mesa mesa-glu</code></td></tr>
  * <tr><td>Windows</td><td><code>libEGL.dll</code> of the native bundle of Mesa in
- * <code>panama-gl-bindings-windows-mesa</code></td><td>the <code>opengl32.dll</code> of the same
- * bundle, loaded by <code>NativeLibLoader_windows</code></td><td>exception : add the jar</td></tr>
+ * <code>panama-gl-bindings-windows-mesa</code></td><td><code>libEGL.dll</code> itself : it
+ * contains its own copy of Mesa and resolves every OpenGL function ({@link GL_windows_egl}). The
+ * <code>opengl32.dll</code> of the bundle is loaded too, by <code>NativeLibLoader_windows</code>, so
+ * that the process uses Mesa only</td><td>exception : add the jar</td></tr>
  * </table>
  *
  * <p>On Windows, the Mesa driver is the one selected by <code>-Dpanamagl.windows.opengl</code> (or
@@ -188,7 +190,9 @@ public final class EGLLibraries {
     } catch (RuntimeException e) {
       throw new IllegalStateException("EGL on Windows needs the EGL library of Mesa : " + INSTALL_WINDOWS, e);
     }
-    // The opengl32.dll of the bundle first : libEGL.dll imports it by name
+    // Load the bundle as for WGL : it claims Mesa for the process (the opengl32.dll of Windows can
+    // no longer be loaded), sets the driver (GALLIUM_DRIVER) and the Vulkan driver for Zink.
+    // libEGL.dll does not import opengl32.dll : it contains its own copy of Mesa (GL_windows_egl)
     NativeLibLoader_windows.load(gl);
 
     String library = bundle.getProperty("egl.library");

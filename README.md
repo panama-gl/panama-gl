@@ -495,9 +495,11 @@ An unknown factory name fails with the list of the factories in the classpath.
 |---|---|---|
 | Linux | `libEGL.so.1` and `libGL.so.1` of the system (GLVND) | `apt install libegl1 libgl1-mesa-dri` |
 | macOS | Mesa of Homebrew (`/opt/homebrew`, or `/usr/local` on Intel) | `brew install mesa mesa-glu` |
-| Windows | `libEGL.dll` and `opengl32.dll` of a Mesa bundle of `panama-gl-bindings-windows-mesa`, driver selected by `PANAMAGL_WINDOWS_OPENGL` (default `mesa-d3d12`) | the jar |
+| Windows | `libEGL.dll` of a Mesa bundle of `panama-gl-bindings-windows-mesa`, driver selected by `PANAMAGL_WINDOWS_OPENGL` (default `mesa-d3d12`) | the jar |
 
-A missing library fails with what to install. The GL binding is chosen by the ABI of the OpenGL library, not by the OS : `GL_linux` (Khronos headers, LP64) on Linux and on macOS, where Mesa does not use the headers of Apple, `GL_windows` (LLP64) on Windows. The module depends on the wrappers of the three OS, so that its jar alone runs on any of them.
+A missing library fails with what to install. The GL binding is chosen by the ABI of the OpenGL library, not by the OS : `GL_linux` (Khronos headers, LP64) on Linux and on macOS, where Mesa does not use the headers of Apple, `GL_windows_egl` (LLP64) on Windows. The module depends on the wrappers of the three OS, so that its jar alone runs on any of them.
+
+On Windows, the Mesa builds are monolithic : `libEGL.dll` and `opengl32.dll` each contain their own copy of Mesa, and a function of `opengl32.dll` does not see the context made current by `libEGL.dll` (`glGetString` returns `NULL`, `glClear` does nothing). `GL_windows_egl`, generated from `GL_windows` by `panama-gl-wrappers-egl/generate_GL_windows_egl.py`, hence resolves every OpenGL function with `eglGetProcAddress`, OpenGL 1.x included. `glu32.dll` draws with `opengl32.dll` too : the GLU functions setting the matrices (`gluPerspective`, `gluLookAt`, `gluOrtho2D`, `gluPickMatrix`, `gluProject`, `gluUnProject`) and the quadrics (`gluSphere`, `gluCylinder`, `gluDisk`, `gluPartialDisk`) are implemented in Java (`GLU_java`, `GLU_quadrics`), the others (NURBS, tessellation, mipmaps) throw an `UnsupportedOperationException`. `TestGL_windows_egl` runs this binding on the EGL of Linux and macOS too, and checks the GLU of Java against the GLU library : the same matrices, and the same feedback buffer for every quadric, draw style, normals, orientation and texture setting.
 
 Run on Zink with `GALLIUM_DRIVER=zink`. On a computer without GPU, Zink can use lavapipe, the CPU Vulkan driver of Mesa (`sudo apt-get install mesa-vulkan-drivers`), with `LIBGL_ALWAYS_SOFTWARE=1` :
 
