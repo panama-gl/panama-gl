@@ -200,4 +200,69 @@ public class TestOrientedTextRenderer {
     verify(gl, times(20)).glTexImage2D(eq(GL.GL_TEXTURE_2D), eq(0), eq(GL.GL_RGBA), anyInt(),
         anyInt(), eq(0), eq(GL.GL_RGBA), eq(GL.GL_UNSIGNED_BYTE), eq(rgba));
   }
+
+  @Test
+  public void whenDrawingTextAtRasterPositionAtEachFrame_ThenTextIsDrawnWithAWTOnce() {
+    int[] created = {0};
+
+    OrientedTextRenderer r = new OrientedTextRenderer() {
+      @Override
+      public TextImage createTextImage(Font font, String text, Color color) {
+        created[0]++;
+        return super.createTextImage(font, text, color);
+      }
+    };
+
+    GL gl = mock(GL.class);
+
+    for (int frame = 0; frame < 10; frame++) {
+      r.drawAtRasterPosition(gl, font, "Coucou", Color.BLUE);
+    }
+
+    Assert.assertEquals(1, created[0]);
+
+    TextImage image = r.getTextImage(font, "Coucou", Color.BLUE);
+    verify(gl, times(10)).glDrawPixels(eq(image.getWidth()), eq(image.getHeight()),
+        eq(GL.GL_RGBA), eq(GL.GL_UNSIGNED_BYTE), eq(image.getRGBA()));
+  }
+
+  @Test
+  public void whenDrawingAnImage_ThenItIsUploadedWithItsSize() {
+    OrientedTextRenderer r = new OrientedTextRenderer();
+
+    GL gl = mock(GL.class);
+    doAnswer(inv -> {
+      MemorySegment viewport = inv.getArgument(1);
+      viewport.setAtIndex(ValueLayout.JAVA_INT, 2, 200);
+      viewport.setAtIndex(ValueLayout.JAVA_INT, 3, 100);
+      return null;
+    }).when(gl).glGetIntegerv(eq(GL.GL_VIEWPORT), any());
+
+    java.awt.image.BufferedImage image =
+        new java.awt.image.BufferedImage(7, 5, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+
+    r.drawImage(gl, image, 10, 10);
+
+    verify(gl, times(1)).glTexImage2D(eq(GL.GL_TEXTURE_2D), eq(0), eq(GL.GL_RGBA), eq(7), eq(5),
+        eq(0), eq(GL.GL_RGBA), eq(GL.GL_UNSIGNED_BYTE), any());
+    verify(gl, times(1)).glDeleteTextures(eq(1), any());
+
+    // Images drawn directly are not cached
+    Assert.assertEquals(0, r.getCachedTextCount());
+  }
+
+  @Test
+  public void whenTextIsEmpty_ThenNothingIsDrawnNorCached() {
+    OrientedTextRenderer r = new OrientedTextRenderer();
+    GL gl = mock(GL.class);
+
+    r.draw(gl, font, "", 10, 10, 0, Color.BLUE, 0);
+    r.draw(gl, font, null, 10, 10, 0, Color.BLUE, 0);
+    r.drawAtRasterPosition(gl, font, "", Color.BLUE);
+
+    verify(gl, times(0)).glTexImage2D(anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(),
+        anyInt(), anyInt(), any());
+    verify(gl, times(0)).glDrawPixels(anyInt(), anyInt(), anyInt(), anyInt(), any());
+    Assert.assertEquals(0, r.getCachedTextCount());
+  }
 }

@@ -193,4 +193,87 @@ public class TestAOffscreenRenderer_ReuseFBO {
     // Then the listener of the new context is given its size
     Assert.assertEquals(2, listener.reshapes);
   }
+
+  /** A renderer with GL mocks running its tasks on the calling thread, and its canvas. */
+  static class Fixture {
+    CountingFBO[] fbo = new CountingFBO[1];
+    GLCanvas canvas = mock(GLCanvas.class);
+    CountingListener listener = new CountingListener();
+    AOffscreenRenderer renderer;
+
+    Fixture(int width, int height) {
+      PanamaGLFactory factory = mock(PanamaGLFactory.class);
+      when(factory.newGL()).thenReturn(mock(GL.class));
+      when(factory.newGLContext()).thenReturn(mock(GLContext.class));
+      when(factory.newFBO(anyInt(), anyInt())).thenAnswer(
+          inv -> fbo[0] = new CountingFBO(inv.getArgument(0), inv.getArgument(1)));
+
+      when(canvas.getWidth()).thenReturn(width);
+      when(canvas.getHeight()).thenReturn(height);
+      physicalSize(width, height);
+
+      renderer = new AOffscreenRenderer(factory, mock(FBOReader.class));
+      renderer.setThreadRedirect(new NoRedirect());
+      renderer.onInit(canvas, listener);
+    }
+
+    void physicalSize(int width, int height) {
+      when(canvas.getPhysicalWidth()).thenReturn(width);
+      when(canvas.getPhysicalHeight()).thenReturn(height);
+    }
+  }
+
+  /** E.g. when the window moves to a screen with another pixel scale : no resize event. */
+  @Test
+  public void whenPhysicalSizeChangesWithoutResizeEvent_thenFBOIsRecreatedAndListenerReshaped() {
+    Fixture f = new Fixture(300, 200);
+    f.renderer.onDisplay(f.canvas, f.listener);
+    Assert.assertEquals(1, f.listener.reshapes);
+    Assert.assertEquals(1, f.fbo[0].prepares);
+
+    // When the pixel scale becomes 2
+    f.physicalSize(600, 400);
+    f.renderer.onDisplay(f.canvas, f.listener);
+
+    // Then
+    Assert.assertEquals(2, f.fbo[0].prepares);
+    Assert.assertEquals(600, f.fbo[0].getWidth());
+    Assert.assertEquals(400, f.fbo[0].getHeight());
+    Assert.assertEquals(2, f.listener.reshapes);
+    Assert.assertEquals(600, f.listener.lastWidth);
+    Assert.assertEquals(400, f.listener.lastHeight);
+  }
+
+  @Test
+  public void whenFBOWasReleasedOutOfTheRenderer_thenItIsPreparedAgainWithoutReshape() {
+    Fixture f = new Fixture(300, 200);
+    f.renderer.onDisplay(f.canvas, f.listener);
+
+    // When the FBO is released, e.g. by a toolkit
+    f.fbo[0].release(null);
+    f.renderer.onDisplay(f.canvas, f.listener);
+
+    // Then it is prepared again, and the listener which size did not change is not reshaped
+    Assert.assertTrue(f.fbo[0].isPrepared());
+    Assert.assertEquals(2, f.fbo[0].prepares);
+    Assert.assertEquals(1, f.listener.reshapes);
+    Assert.assertEquals(2, f.listener.displays);
+  }
+
+  @Test
+  public void whenDisplayedWithAnEmptySize_thenFBOKeepsItsSizeAndIsNotRecreated() {
+    Fixture f = new Fixture(300, 200);
+    f.renderer.onDisplay(f.canvas, f.listener);
+
+    // When the canvas is not laid out anymore (e.g. a hidden tab)
+    f.physicalSize(0, 0);
+    f.renderer.onDisplay(f.canvas, f.listener);
+
+    // Then the FBO is never prepared with an empty size
+    Assert.assertEquals(300, f.fbo[0].getWidth());
+    Assert.assertEquals(200, f.fbo[0].getHeight());
+    Assert.assertEquals(1, f.fbo[0].prepares);
+    Assert.assertEquals(1, f.listener.reshapes);
+    Assert.assertEquals(2, f.listener.displays);
+  }
 }
