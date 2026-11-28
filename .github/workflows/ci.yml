@@ -103,6 +103,11 @@ jobs:
           Expand-Archive -Path maven.zip -DestinationPath C:\maven
           "C:\maven\apache-maven-$version\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
+
       # -------------------------------------------------------
       # Linux: install OpenGL / GLUT native libraries + virtual display
       # -------------------------------------------------------
@@ -230,6 +235,11 @@ jobs:
           java-version: '22'
           distribution: temurin
           cache: maven
+
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
 
       - name: Install OpenGL, GLUT, EGL and Vulkan (lavapipe) libraries
         run: |
@@ -361,6 +371,11 @@ jobs:
           Expand-Archive -Path maven.zip -DestinationPath C:\maven
           "C:\maven\apache-maven-$version\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
+
       - name: Build
         shell: pwsh
         run: mvn --batch-mode install --file pom.xml -pl panama-gl-samples -am "-DskipTests" "-Djacoco.skip=true"
@@ -444,6 +459,11 @@ jobs:
           java-version: '22'
           distribution: temurin
           cache: maven
+
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
 
       - name: Install Mesa, GLU, the Vulkan loader and MoltenVK with Homebrew
         run: |
