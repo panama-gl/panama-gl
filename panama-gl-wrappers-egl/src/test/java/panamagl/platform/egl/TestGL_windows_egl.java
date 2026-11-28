@@ -31,8 +31,7 @@ import panamagl.platform.natives.NativeBundle;
 /**
  * {@link GL_windows_egl} : the Windows binding resolving every function with EGL. Its OpenGL 1.x
  * and GLU functions have no type depending on the ABI (no C <code>long</code>), so these tests run
- * it on every OS with EGL : on Linux and macOS, they check it against the binding of the OS, the GLU
- * of Java against the GLU library.
+ * it on every OS with EGL ; on Linux, they also check the GLU of Java against the GLU library.
  */
 public class TestGL_windows_egl {
   static final int W = 64;
@@ -99,10 +98,20 @@ public class TestGL_windows_egl {
     }
   }
 
+  /**
+   * The GLU library used as reference : the GLU of SGI shipped by the Linux distributions. On
+   * Windows, glu32.dll does not see the EGL context ; on macOS, the libGLU of Homebrew (mesa-glu)
+   * crashed in gluSphereCTX (SIGSEGV at a NULL address, macOS 15 Intel) when called with an EGL
+   * context current.
+   */
+  static void assumeReferenceGLU() {
+    Assume.assumeTrue("The GLU of reference is the one of Linux",
+        EGLLibraries.OS.current() == EGLLibraries.OS.LINUX);
+  }
+
   @Test
   public void gluOfJavaGivesTheMatricesOfTheGLULibrary() {
-    Assume.assumeTrue("glu32.dll does not see the EGL context",
-        EGLLibraries.OS.current() != EGLLibraries.OS.WINDOWS);
+    assumeReferenceGLU();
     EGLContext context = new EGLContext();
     context.init();
     try (Arena arena = Arena.ofConfined()) {
@@ -161,8 +170,7 @@ public class TestGL_windows_egl {
    */
   @Test
   public void quadricsOfJavaDrawAsTheGLULibrary() {
-    Assume.assumeTrue("glu32.dll does not see the EGL context",
-        EGLLibraries.OS.current() != EGLLibraries.OS.WINDOWS);
+    assumeReferenceGLU();
     EGLContext context = new EGLContext();
     context.init();
     try {
