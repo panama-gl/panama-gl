@@ -322,6 +322,12 @@ jobs:
           distribution: temurin
           cache: maven
 
+      # The bindings are redeployed with the same version : on demand, use the deployed ones
+      - name: Remove cached bindings
+        if: github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: rm -rf ~/.m2/repository/org/jzy3d/panama-gl-bindings*
+
       - name: Install Maven if missing
         shell: pwsh
         run: |
