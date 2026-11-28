@@ -40,7 +40,7 @@ import panamagl.Image;
 import panamagl.canvas.GLCanvasSwing;
 import panamagl.factory.PanamaGLFactory;
 import panamagl.opengl.GL;
-import panamagl.platform.linux.APanamaGLFactory_linux;
+import panamagl.platform.egl.PanamaGLFactory_egl;
 
 /**
  * The scenes used to compare the rendering backends ({@link Scenes}), animated in a Swing window.
@@ -60,8 +60,8 @@ import panamagl.platform.linux.APanamaGLFactory_linux;
  *
  * <p>Arguments, all optional :
  * <ul>
- * <li><code>--egl</code> : on Linux, use an EGL context rather than GLX (as
- * <code>PANAMAGL_LINUX_CONTEXT=egl</code>, or <code>PANAMAGL_FACTORY=mesa-egl</code> on macOS)</li>
+ * <li><code>--egl</code> : use an EGL context (as <code>PANAMAGL_FACTORY=egl</code>), e.g. with
+ * <code>GALLIUM_DRIVER=zink</code> on Linux</li>
  * <li><code>--scene name</code> : the scene shown first, e.g. <code>planet</code></li>
  * <li><code>--screenshots dir</code> : save a screenshot of each scene in the directory, then
  * exit</li>
@@ -84,13 +84,8 @@ public class DemoScenes_Onscreen_Swing {
       }
     }
 
-    PanamaGLFactory factory = SceneRenderer.defaultFactory();
-    if (egl) {
-      if (factory instanceof APanamaGLFactory_linux linux)
-        linux.setUseEGL(true);
-      else
-        System.err.println("--egl ignored : EGL is used on Linux, or with PANAMAGL_FACTORY=mesa-egl");
-    }
+    // --egl : the EGL factory, as -Dpanamagl.factory=egl
+    PanamaGLFactory factory = egl ? new PanamaGLFactory_egl() : SceneRenderer.defaultFactory();
 
     List<String> names = Scenes.all().stream().map(s -> s.get().getName()).toList();
     SceneListener listener = new SceneListener(first != null ? first : names.get(1));

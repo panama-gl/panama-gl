@@ -154,10 +154,8 @@ public class NativeLibLoader_windows {
 
   /** @return the OpenGL implementation selected by the system property or environment variable. */
   public static OpenGL selectedOpenGL() {
-    String value = System.getProperty(OPENGL_PROPERTY);
-    if (value == null)
-      value = System.getenv(OPENGL_ENVIRONMENT);
-    return OpenGL.parse(value);
+    return OpenGL.parse(panamagl.platform.Settings.get(OPENGL_PROPERTY, OPENGL_ENVIRONMENT)
+        .map(panamagl.platform.Settings.Value::value).orElse(null));
   }
 
   /**
@@ -165,19 +163,42 @@ public class NativeLibLoader_windows {
    * freeglut is loaded by {@link #loadGLUT()}.
    */
   public static synchronized void load() {
-    if (glLoaded)
+    load(selectedOpenGL());
+  }
+
+  /**
+   * Load the given OpenGL implementation, once : opengl32 (of Windows, or of Mesa) and glu32.
+   *
+   * @throws IllegalStateException if another implementation is already loaded in this process.
+   */
+  public static synchronized void load(OpenGL gl) {
+    if (glLoaded) {
+      if (glImplementation != gl)
+        throw new IllegalStateException("Cannot use " + gl.value() + " : this process already uses "
+            + glImplementation.value() + " (" + glOrigin + ")");
       return;
-    OpenGL gl = selectedOpenGL();
+    }
     if (gl.isMesa()) {
       loadMesa(gl);
     } else {
-      OpenGLImplementation.claim("Windows opengl32", "opengl32.dll of Windows");
+      OpenGLImplementation.claim(OpenGLImplementation.WINDOWS_OPENGL32, "opengl32.dll of Windows");
       NativeLibLoader.loadGL();
       glOrigin = Kernel32_windows.loadedModule("opengl32.dll").orElse(LIBRARY_PATH);
     }
     NativeLibLoader.loadGLU();
     glImplementation = gl;
     glLoaded = true;
+  }
+
+  /**
+   * @return the native bundle of a Mesa driver, e.g. to find its EGL library.
+   * @throws NativeBundleException if <code>panama-gl-bindings-windows-mesa</code> is not in the
+   *         classpath.
+   */
+  public static NativeBundle bundle(OpenGL gl) {
+    if (!gl.isMesa())
+      throw new IllegalArgumentException(gl.value() + " is not a driver of Mesa");
+    return find(gl.bundle());
   }
 
   /**

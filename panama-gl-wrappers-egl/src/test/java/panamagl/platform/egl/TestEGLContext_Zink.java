@@ -1,4 +1,4 @@
-package panamagl.platform.linux;
+package panamagl.platform.egl;
 
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -15,29 +15,27 @@ import panamagl.opengl.GL;
  *
  * <pre>
  * # lavapipe (CPU Vulkan) : sudo apt-get install mesa-vulkan-drivers
- * LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink mvn test -pl panama-gl-wrappers-linux -Dtest=TestEGLContext_linux_Zink
+ * LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink mvn test -pl panama-gl-wrappers-linux -Dtest=TestEGLContext_Zink
  * </pre>
  *
  * <code>LIBGL_ALWAYS_SOFTWARE=1</code> only lets Zink use a CPU Vulkan device : on a GPU,
  * <code>GALLIUM_DRIVER=zink</code> is enough.
  */
-public class TestEGLContext_linux_Zink extends LinuxTest {
+public class TestEGLContext_Zink {
   static final int W = 32;
   static final int H = 32;
 
   @Test
   public void openGLCompatibilityProfileRunsOnVulkan() {
-    if (!checkPlatform())
-      return;
     Assume.assumeTrue("GALLIUM_DRIVER=zink not set", isZinkRequested());
 
-    EGLContext_linux context = new EGLContext_linux();
+    EGLContext context = new EGLContext();
     context.init();
 
     try {
-      GL gl = new GL_linux();
+      GL gl = new PanamaGLFactory_egl().newGL();
       GLProfile profile = new GLProfile(gl);
-      System.out.println("TestEGLContext_linux_Zink : " + profile.getVersion() + " / "
+      System.out.println("TestEGLContext_Zink : " + profile.getVersion() + " / "
           + profile.getRenderer());
 
       // Then the renderer is Zink, over a Vulkan driver, with a compatibility profile
@@ -46,7 +44,7 @@ public class TestEGLContext_linux_Zink extends LinuxTest {
       Assert.assertTrue(profile.getVersion(), profile.getVersion().contains("Compatibility"));
 
       // When clearing a FBO and drawing a point with immediate mode
-      FBO fbo = new FBO_linux(W, H);
+      FBO fbo = new PanamaGLFactory_egl().newFBO(W, H);
       fbo.prepare(gl);
       gl.glViewport(0, 0, W, H);
       gl.glClearColor(0, 1, 0, 1);

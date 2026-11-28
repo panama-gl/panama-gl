@@ -1,4 +1,4 @@
-package panamagl.platform.linux;
+package panamagl.platform.egl;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -10,8 +10,10 @@ import org.junit.Test;
 import panamagl.GLProfile;
 import panamagl.factory.PanamaGLFactory;
 import panamagl.offscreen.FBO;
+import panamagl.opengl.AGL;
 import panamagl.opengl.GL;
 import panamagl.opengl.GLContext;
+import panamagl.platform.natives.NativeBundle;
 
 /**
  * Headless EGL context : lifecycle, function resolution through <code>eglGetProcAddress</code>,
@@ -21,33 +23,35 @@ import panamagl.opengl.GLContext;
  * with :
  *
  * <pre>
- * LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink mvn test -pl panama-gl-wrappers-linux -Dtest=TestEGLContext_linux
+ * LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink mvn test -pl panama-gl-wrappers-egl -Dtest=TestEGLContext
  * </pre>
  */
-public class TestEGLContext_linux extends LinuxTest {
+public class TestEGLContext {
   static final int W = 64;
   static final int H = 64;
 
   /**
-   * EGL is required on Linux, and on macOS with Mesa : a missing or broken EGL fails these tests,
-   * with the package to install (e.g. <code>brew install mesa mesa-glu</code> on macOS). They are
-   * skipped on other OS.
+   * EGL is required on Linux and on macOS (Mesa of Homebrew) : a missing or broken EGL fails these
+   * tests, with the package to install. On Windows, they run with the Mesa of
+   * <code>panama-gl-bindings-windows-mesa</code> when it is in the classpath, as in the tests of this
+   * project.
    */
   @Before
   public void eglPlatform() {
-    boolean linux = new panamagl.platform.Platform().isUnix() && !MesaLibraries.isMacOS();
-    Assume.assumeTrue("EGL runs on Linux and macOS", linux || MesaLibraries.isMacOS());
+    if (EGLLibraries.OS.current() == EGLLibraries.OS.WINDOWS)
+      Assume.assumeTrue("Mesa for Windows not in the classpath", NativeBundle.exists("mesa-d3d12"));
   }
 
-  /** @return the Linux factory, which also creates EGL contexts of Mesa on macOS. */
-  static APanamaGLFactory_linux linuxFactory() {
-    return MesaLibraries.isMacOS() ? new PanamaGLFactory_linux()
-        : (APanamaGLFactory_linux) PanamaGLFactory.select();
+  static PanamaGLFactory_egl factory = new PanamaGLFactory_egl();
+
+  /** @return a GL binding resolving its functions with EGL, for the ABI of the OS. */
+  static GL newGL() {
+    return factory.newGL();
   }
 
   /** Create and init an EGL context : fails if EGL is not available. */
-  protected EGLContext_linux newContext() {
-    EGLContext_linux context = new EGLContext_linux();
+  protected EGLContext newContext() {
+    EGLContext context = new EGLContext();
     context.init();
     return context;
   }
@@ -55,13 +59,13 @@ public class TestEGLContext_linux extends LinuxTest {
   @Test
   public void lifecycle() {
     // When
-    EGLContext_linux context = newContext();
+    EGLContext context = newContext();
 
     // Then the context is current on this thread, without any surface
     Assert.assertTrue(context.isInitialized());
     Assert.assertTrue(context.isCurrent());
     Assert.assertNotNull(context.getPlatform());
-    Assert.assertTrue(EGLContext_linux.isUsed());
+    Assert.assertTrue(EGLContext.isUsed());
 
     String[] version = context.getEGLVersion().split("\\.");
     int major = Integer.parseInt(version[0]);
@@ -70,8 +74,11 @@ public class TestEGLContext_linux extends LinuxTest {
     Assert.assertNotNull(context.getEGLVendor());
     Assert.assertTrue(context.getEGLClientAPIs(), context.getEGLClientAPIs().contains("OpenGL"));
 
-    System.out.println("TestEGLContext_linux : EGL " + context.getEGLVersion() + " ("
-        + context.getEGLVendor() + ") on " + context.getPlatform() + " platform");
+    System.out.println("TestEGLContext : EGL " + context.getEGLVersion() + " ("
+        + context.getEGLVendor() + ") on " + context.getPlatform() + " platform, "
+        + context.getRenderer() + " / " + context.getVersion() + ", " + EGL.get().getLibrary());
+    Assert.assertNotNull(context.getRenderer());
+    Assert.assertNotNull(context.getVersion());
 
     // When releasing then making current again
     context.release();
@@ -89,23 +96,50 @@ public class TestEGLContext_linux extends LinuxTest {
   }
 
   @Test
-  public void factorySelectsEGL() {
-    APanamaGLFactory_linux factory = linuxFactory();
-    Assert.assertEquals(EGLContext_linux.isRequested(), factory.isUseEGL());
+  public void factoryIsSelectedByName() {
+    String previous = System.getProperty(PanamaGLFactory.FACTORY_PROPERTY);
+    try {
+      // When requesting the EGL factory by name
+      System.setProperty(PanamaGLFactory.FACTORY_PROPERTY, "egl");
+      PanamaGLFactory selected = PanamaGLFactory.select();
+      Assert.assertTrue(selected instanceof PanamaGLFactory_egl);
+      Assert.assertEquals("egl", selected.getName());
 
-    // When selecting EGL by API rather than with the system property
-    factory.setUseEGL(true);
+      // When requesting none : the factory of the OS, never EGL
+      System.clearProperty(PanamaGLFactory.FACTORY_PROPERTY);
+      if (System.getenv(PanamaGLFactory.FACTORY_ENVIRONMENT) == null)
+        Assert.assertFalse(PanamaGLFactory.select() instanceof PanamaGLFactory_egl);
+
+      // When requesting an unknown factory : an explicit error
+      System.setProperty(PanamaGLFactory.FACTORY_PROPERTY, "vulkan");
+      try {
+        PanamaGLFactory.select();
+        Assert.fail();
+      } catch (IllegalStateException e) {
+        Assert.assertTrue(e.getMessage(), e.getMessage().contains("egl"));
+      }
+    } finally {
+      if (previous == null)
+        System.clearProperty(PanamaGLFactory.FACTORY_PROPERTY);
+      else
+        System.setProperty(PanamaGLFactory.FACTORY_PROPERTY, previous);
+    }
+  }
+
+  @Test
+  public void factoryCreatesEGLContext() {
+    PanamaGLFactory_egl factory = new PanamaGLFactory_egl();
     GLContext context = factory.newGLContext();
 
     // Then
-    Assert.assertTrue(context instanceof EGLContext_linux);
+    Assert.assertTrue(context instanceof EGLContext);
     Assert.assertSame(context, factory.getContext());
 
     GL gl = factory.newGL();
     GLProfile profile = new GLProfile(gl);
     Assert.assertNotNull(profile.getVersion());
     Assert.assertNotNull(profile.getRenderer());
-    System.out.println("TestEGLContext_linux : " + profile.getVersion() + " / " + profile.getRenderer());
+    System.out.println("TestEGLContext : " + profile.getVersion() + " / " + profile.getRenderer());
 
     factory.destroyContext();
     Assert.assertFalse(context.isInitialized());
@@ -113,13 +147,13 @@ public class TestEGLContext_linux extends LinuxTest {
 
   @Test
   public void functionsAreResolvedByEGL() {
-    EGLContext_linux context = newContext();
+    EGLContext context = newContext();
     try {
-      GL_linux gl = new GL_linux();
-      GLFunctionLoader_linux loader = (GLFunctionLoader_linux) gl.getFunctionLoader();
+      AGL gl = (AGL) newGL();
+      Assert.assertTrue(gl.getFunctionLoader() instanceof GLFunctionLoader_egl);
+      GLFunctionLoader_egl loader = (GLFunctionLoader_egl) gl.getFunctionLoader();
 
       // Then the loader resolves with EGL, core and extension functions alike
-      Assert.assertEquals("EGL", loader.getResolver());
       Assert.assertNotEquals(0, loader.getProcAddress("glGenFramebuffers").address());
       Assert.assertNotEquals(0, loader.getProcAddress("glCreateShader").address());
       Assert.assertNotEquals(0, loader.getProcAddress("glGenVertexArrays").address());
@@ -130,10 +164,10 @@ public class TestEGLContext_linux extends LinuxTest {
 
   @Test
   public void vertexBufferObjects() {
-    EGLContext_linux context = newContext();
+    EGLContext context = newContext();
 
     try (Arena arena = Arena.ofConfined()) {
-      GL gl = new GL_linux();
+      GL gl = newGL();
 
       // When generating and filling a buffer
       MemorySegment ids = arena.allocate(ValueLayout.JAVA_INT);
@@ -166,10 +200,10 @@ public class TestEGLContext_linux extends LinuxTest {
 
   @Test
   public void shaders() {
-    EGLContext_linux context = newContext();
+    EGLContext context = newContext();
 
     try (Arena arena = Arena.ofConfined()) {
-      GL gl = new GL_linux();
+      GL gl = newGL();
 
       int vertex = compile(gl, arena, GL.GL_VERTEX_SHADER,
           "#version 110\n uniform float scale; void main() { gl_Position = gl_Vertex * scale; }");
@@ -203,8 +237,8 @@ public class TestEGLContext_linux extends LinuxTest {
   @Test
   public void compatibilityProfileByDefault_coreProfileOnRequest() {
     // Given the default context
-    EGLContext_linux compat = newContext();
-    GL gl = new GL_linux();
+    EGLContext compat = newContext();
+    GL gl = newGL();
     String compatVersion = new GLProfile(gl).getVersion();
     compat.destroy();
 
@@ -212,7 +246,7 @@ public class TestEGLContext_linux extends LinuxTest {
     Assert.assertFalse(compatVersion, compatVersion.contains("Core"));
 
     // When requesting a core profile
-    EGLContext_linux core = new EGLContext_linux();
+    EGLContext core = new EGLContext();
     core.setCoreProfile(3, 3);
     try {
       core.init();
@@ -220,7 +254,7 @@ public class TestEGLContext_linux extends LinuxTest {
       Assume.assumeNoException("No OpenGL 3.3 core profile", e);
     }
     try {
-      String coreVersion = new GLProfile(new GL_linux()).getVersion();
+      String coreVersion = new GLProfile(newGL()).getVersion();
       Assert.assertTrue(core.isCoreProfile());
       Assert.assertTrue(coreVersion, coreVersion.contains("Core"));
     } finally {
@@ -231,16 +265,16 @@ public class TestEGLContext_linux extends LinuxTest {
   @Test
   public void destroyingAContextKeepsTheOthersUsable() {
     // Given two contexts, e.g. of two canvases
-    EGLContext_linux first = newContext();
-    EGLContext_linux second = newContext();
+    EGLContext first = newContext();
+    EGLContext second = newContext();
 
     // When destroying the second one
     second.destroy();
 
     // Then the first one can still render
     first.makeCurrent();
-    GL gl = new GL_linux();
-    FBO fbo = new FBO_linux(W, H);
+    GL gl = newGL();
+    FBO fbo = factory.newFBO(W, H);
     fbo.prepare(gl);
     gl.glClearColor(0, 0, 0, 1);
     gl.glClear(GL.GL_COLOR_BUFFER_BIT);
@@ -251,12 +285,12 @@ public class TestEGLContext_linux extends LinuxTest {
 
   @Test
   public void surfacelessContextHasNoDefaultFramebuffer() {
-    EGLContext_linux context = newContext();
+    EGLContext context = newContext();
     Assume.assumeTrue("Display without surfaceless platform",
-        EGLContext_linux.Platform.SURFACELESS.equals(context.getPlatform()));
+        EGLContext.Platform.SURFACELESS.equals(context.getPlatform()));
 
     try {
-      GL gl = new GL_linux();
+      GL gl = newGL();
 
       // When drawing without binding a FBO
       gl.glClear(GL.GL_COLOR_BUFFER_BIT);
@@ -270,8 +304,7 @@ public class TestEGLContext_linux extends LinuxTest {
 
   @Test
   public void renderImmediateModeInFBO() {
-    APanamaGLFactory_linux factory = linuxFactory();
-    factory.setUseEGL(true);
+    PanamaGLFactory_egl factory = new PanamaGLFactory_egl();
     factory.newGLContext();
 
     GL gl = factory.newGL();

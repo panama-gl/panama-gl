@@ -13,7 +13,7 @@
  * if not, write to the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
  * 02110-1301, USA
  *******************************************************************************/
-package panamagl.platform.linux;
+package panamagl.platform.egl;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -33,9 +33,7 @@ import java.lang.invoke.MethodHandle;
  *
  * <p>Constants are those of the Khronos <code>EGL/egl.h</code> and <code>EGL/eglext.h</code>.
  */
-public final class EGL_linux {
-  /** The EGL library : libEGL.so.1 on Linux, Mesa's libEGL.dylib on macOS (see MesaLibraries). */
-  public static final String LIBRARY = MesaLibraries.egl();
+public final class EGL {
 
   public static final int EGL_FALSE = 0;
   public static final int EGL_NONE = 0x3038;
@@ -53,16 +51,16 @@ public final class EGL_linux {
   /** EGL_MESA_platform_surfaceless */
   public static final int EGL_PLATFORM_SURFACELESS_MESA = 0x31DD;
 
-  private static volatile EGL_linux instance;
+  private static volatile EGL instance;
 
-  /** @return the EGL entry points, opening <code>libEGL.so.1</code> at the first invocation. */
-  public static EGL_linux get() {
-    EGL_linux egl = instance;
+  /** @return the EGL entry points, opening the EGL library of the OS at the first invocation (see {@link EGLLibraries}). */
+  public static EGL get() {
+    EGL egl = instance;
     if (egl == null) {
-      synchronized (EGL_linux.class) {
+      synchronized (EGL.class) {
         egl = instance;
         if (egl == null) {
-          egl = new EGL_linux();
+          egl = new EGL();
           instance = egl;
         }
       }
@@ -77,6 +75,9 @@ public final class EGL_linux {
 
   private final Arena arena = Arena.global();
 
+  /** The EGL library opened (see {@link EGLLibraries}). */
+  private final String library;
+
   private final MethodHandle eglGetProcAddress;
   private final MethodHandle eglGetDisplay;
   private final MethodHandle eglInitialize;
@@ -90,15 +91,20 @@ public final class EGL_linux {
   private final MethodHandle eglGetError;
   private final MethodHandle eglGetPlatformDisplay; // EGL 1.5 or EGL_EXT_platform_base, may be null
 
-  private EGL_linux() {
+  private EGL() {
     Linker linker = Linker.nativeLinker();
+    library = EGLLibraries.egl();
     SymbolLookup egl;
     try {
-      egl = SymbolLookup.libraryLookup(LIBRARY, arena);
+      egl = SymbolLookup.libraryLookup(library, arena);
     } catch (IllegalArgumentException e) {
-      throw new IllegalStateException("EGL library not found : " + LIBRARY + (MesaLibraries.isMacOS()
-          ? " (install Mesa with '" + MesaLibraries.INSTALL + "' or set -D" + MesaLibraries.EGL_PROPERTY + ")"
-          : " (install libegl1, e.g. 'apt install libegl1 libgl1-mesa-dri')"), e);
+      String install = switch (EGLLibraries.OS.current()) {
+        case MACOS -> EGLLibraries.INSTALL_MACOS;
+        case WINDOWS -> EGLLibraries.INSTALL_WINDOWS;
+        default -> EGLLibraries.INSTALL_LINUX;
+      };
+      throw new IllegalStateException("EGL library not found : " + library + " : " + install
+          + ", or set -D" + EGLLibraries.EGL_PROPERTY, e);
     }
 
     eglGetProcAddress = downcall(linker, egl, "eglGetProcAddress", FunctionDescriptor.of(ADDRESS, ADDRESS));
@@ -120,9 +126,14 @@ public final class EGL_linux {
         : linker.downcallHandle(platformDisplay, FunctionDescriptor.of(ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
   }
 
-  private static MethodHandle downcall(Linker linker, SymbolLookup lib, String name, FunctionDescriptor fd) {
+  /** @return the EGL library opened. */
+  public String getLibrary() {
+    return library;
+  }
+
+  private MethodHandle downcall(Linker linker, SymbolLookup lib, String name, FunctionDescriptor fd) {
     MemorySegment symbol = lib.find(name)
-        .orElseThrow(() -> new IllegalStateException("EGL symbol not found in " + LIBRARY + " : " + name));
+        .orElseThrow(() -> new IllegalStateException("EGL symbol not found in " + library + " : " + name));
     return linker.downcallHandle(symbol, fd);
   }
 

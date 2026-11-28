@@ -30,5 +30,11 @@
 			<artifactId>panama-gl-wrappers-windows</artifactId>
 			<version>${project.version}</version>
 		</dependency>
+		<!-- EGL contexts, on all OS, used only when selected with -Dpanamagl.factory=egl -->
+		<dependency>
+			<groupId>org.jzy3d</groupId>
+			<artifactId>panama-gl-wrappers-egl</artifactId>
+			<version>${project.version}</version>
+		</dependency>
 	</dependencies>
 </project>

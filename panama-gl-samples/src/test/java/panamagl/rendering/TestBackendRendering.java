@@ -17,7 +17,6 @@ import demos.panamagl.rendering.Scene;
 import demos.panamagl.rendering.SceneRenderer;
 import demos.panamagl.rendering.Scenes;
 import panamagl.factory.PanamaGLFactory;
-import panamagl.platform.linux.APanamaGLFactory_linux;
 
 /**
  * Render every {@link Scenes scene} with the OpenGL context of the platform, as the factory creates
@@ -29,7 +28,7 @@ import panamagl.platform.linux.APanamaGLFactory_linux;
  * <p>The CI runs it on every OS and on OpenGL implementations layered over other graphics APIs
  * (Mesa Zink over Vulkan, Mesa d3d12 over Direct3D 12, Apple OpenGL), then compares the images.
  *
- * <p>With the environment variable <code>PANAMAGL_FACTORY=mesa-egl</code>, the scenes are rendered
+ * <p>With the environment variable <code>PANAMAGL_FACTORY=egl</code>, the scenes are rendered
  * through a headless EGL context of Mesa, on any OS where Mesa provides EGL.
  */
 public class TestBackendRendering {
@@ -103,9 +102,12 @@ public class TestBackendRendering {
 
   static RenderingBackend expected(PanamaGLFactory factory, Throwable e) {
     String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-    String contextClass = factory instanceof APanamaGLFactory_linux linux
-        ? (linux.isUseEGL() ? "EGLContext_linux" : "GLXContext_linux")
-        : os.contains("win") ? "WGLContext_windows" : "CGLContext_macOS";
+    String contextClass = switch (factory.getName()) {
+      case "egl" -> "EGLContext";
+      case "linux" -> "GLXContext_linux";
+      case "windows" -> "WGLContext_windows";
+      default -> "CGLContext_macOS";
+    };
     return RenderingBackend.expected(contextClass, String.valueOf(e.getMessage()));
   }
 

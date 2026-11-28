@@ -477,42 +477,65 @@ freeglut and Mesa are **native bundles** : folders of the classpath, `natives/<o
 The OpenGL functions are looked up by name among the libraries loaded by the class loader : two OpenGL implementations in one process would make this lookup undefined. Each context hence claims the implementation it loads (`OpenGLImplementation`) :
 
 * the CGL and GLUT contexts of macOS use the OpenGL of Apple, and never Mesa ; an EGL context of Mesa on macOS in the same JVM fails explicitly, and conversely ;
-* the GLX, GLUT and EGL contexts of Linux share the `libGL` of the system, dispatched by GLVND ;
+* the GLX, GLUT and EGL contexts of Linux share the `libGL` of the system, dispatched by GLVND ; an EGL context on macOS uses the Mesa of Homebrew, on Windows the Mesa of the jar ;
 * the WGL and GLUT contexts of Windows share the loaded `opengl32.dll`, of Windows by default, of Mesa if selected ; selecting Mesa once the one of Windows is loaded fails explicitly.
 
 
-#### Linux : headless EGL context, OpenGL over Vulkan with Zink
+#### Headless EGL contexts : OpenGL over Vulkan with Zink, on Linux, macOS and Windows
 
-On Linux, PanamaGL creates a GLX context by default. It can instead create a **headless EGL context** (`EGLContext_linux`), which needs no X display nor window since PanamaGL always renders in a FBO. EGL lets the driver loader choose the OpenGL implementation, e.g. Mesa **Zink**, which implements OpenGL over **Vulkan** : the `GL` calls of PanamaGL and Jzy3D then run on Vulkan unchanged.
+The module `panama-gl-wrappers-egl` creates **headless EGL contexts**, which need no window nor display since PanamaGL always renders in a FBO. EGL lets the driver loader choose the OpenGL implementation, e.g. Mesa **Zink**, which implements OpenGL over **Vulkan** : the `GL` calls of PanamaGL and Jzy3D then run on Vulkan unchanged. It is in `panama-gl-wrappers-all`, and only used when selected by name (GLX, WGL and CGL remain the defaults) :
 
-Select EGL with one of :
-* the environment variable `PANAMAGL_LINUX_CONTEXT=egl`,
-* the system property `-Dpanamagl.linux.context=egl`,
-* `((APanamaGLFactory_linux) factory).setUseEGL(true)`.
+* the environment variable `PANAMAGL_FACTORY=egl`,
+* or the system property `-Dpanamagl.factory=egl`,
+* or `new PanamaGLFactory_egl()`.
 
-Then run on Zink with `GALLIUM_DRIVER=zink`. On a computer without GPU, Zink can use lavapipe, the CPU Vulkan driver of Mesa (`sudo apt-get install mesa-vulkan-drivers`), with `LIBGL_ALWAYS_SOFTWARE=1` :
+An unknown factory name fails with the list of the factories in the classpath.
+
+| OS | EGL and OpenGL libraries | Install |
+|---|---|---|
+| Linux | `libEGL.so.1` and `libGL.so.1` of the system (GLVND) | `apt install libegl1 libgl1-mesa-dri` |
+| macOS | Mesa of Homebrew (`/opt/homebrew`, or `/usr/local` on Intel) | `brew install mesa mesa-glu` |
+| Windows | `libEGL.dll` and `opengl32.dll` of a Mesa bundle of `panama-gl-bindings-windows-mesa`, driver selected by `PANAMAGL_WINDOWS_OPENGL` (default `mesa-d3d12`) | the jar |
+
+A missing library fails with what to install. The GL binding is chosen by the ABI of the OpenGL library, not by the OS : `GL_linux` (Khronos headers, LP64) on Linux and on macOS, where Mesa does not use the headers of Apple, `GL_windows` (LLP64) on Windows. The module depends on the wrappers of the three OS, so that its jar alone runs on any of them.
+
+Run on Zink with `GALLIUM_DRIVER=zink`. On a computer without GPU, Zink can use lavapipe, the CPU Vulkan driver of Mesa (`sudo apt-get install mesa-vulkan-drivers`), with `LIBGL_ALWAYS_SOFTWARE=1` :
 
 ```
-PANAMAGL_LINUX_CONTEXT=egl GALLIUM_DRIVER=zink LIBGL_ALWAYS_SOFTWARE=1 java ...
+PANAMAGL_FACTORY=egl GALLIUM_DRIVER=zink LIBGL_ALWAYS_SOFTWARE=1 java ...
 ```
+
+Mesa falls back silently to another driver when the requested one fails, or fails to initialize : PanamaGL compares the renderer with `GALLIUM_DRIVER` (or the Mesa driver selected on Windows) and logs a warning on a mismatch, and explains an `eglInitialize` failure of Zink (no Vulkan device, missing `LIBGL_ALWAYS_SOFTWARE`, missing Vulkan driver file, `VK_DRIVER_FILES` ignored in elevated processes).
 
 How EGL plugs into PanamaGL : only the creation of the context and the resolution of the functions change, the `GL` and GLEXT calls stay the same.
 
-<img src="panama-gl-wrappers-linux/src/main/java/panamagl/platform/linux/doc-files/egl-gl-glext.svg"/>
+<img src="panama-gl-wrappers-egl/src/main/java/panamagl/platform/egl/doc-files/egl-gl-glext.svg"/>
 
 From PanamaGL to the hardware, through EGL, Mesa, Zink, Vulkan, Metal or Direct3D 12 :
 
-<img src="panama-gl-wrappers-linux/src/main/java/panamagl/platform/linux/doc-files/egl-zink-stack.svg"/>
+<img src="panama-gl-wrappers-egl/src/main/java/panamagl/platform/egl/doc-files/egl-zink-stack.svg"/>
 
-`GLProfile.getRenderer()` then reads `zink Vulkan 1.x(...)`. Note that `GALLIUM_DRIVER` applies to every OpenGL user of the process : under X11 without DRI3 (e.g. Xvfb), the GLX contexts of JavaFX (Prism) or of the native SWT `GLCanvas` can not run on Zink, so use `-Dprism.order=sw` with JavaFX there. OpenGL functions are resolved with `eglGetProcAddress`. GLUT functions remain available when a `DISPLAY` is set (GLUT is initialized at the first GLUT call), and throw an `UnsupportedOperationException` otherwise.
+`GLProfile.getRenderer()` then reads `zink Vulkan 1.x(...)`. Note that `GALLIUM_DRIVER` applies to every OpenGL user of the process : under X11 without DRI3 (e.g. Xvfb), the GLX contexts of JavaFX (Prism) or of the native SWT `GLCanvas` can not run on Zink, so use `-Dprism.order=sw` with JavaFX there. On Linux, GLUT functions remain available in an EGL context when a `DISPLAY` is set (GLUT is initialized at the first GLUT call), and throw an `UnsupportedOperationException` otherwise.
 
 <img src="panama-gl-api/src/main/java/panamagl/factory/doc-files/backends-per-platform.svg"/>
 
-The CI renders a reference scene on each of these paths and compares the images (`TestBackendRendering`, job `Rendering comparison`). On macOS, `PanamaGLFactory_linux` with `setUseEGL(true)` renders with Homebrew's Mesa (`brew install mesa mesa-glu`, see `MesaLibraries`). The native dependencies of each configuration :
+The CI renders the scenes on each of these paths and compares the images (`TestBackendRendering`, job `Rendering comparison`). The native dependencies of each configuration :
 
 <img src="panama-gl-api/src/main/java/panamagl/factory/doc-files/native-dependencies.svg"/>
 
-The demos [`DemoEGL_Offscreen`](panama-gl-samples/src/main/java/demos/panamagl/linux/DemoEGL_Offscreen.java) (headless, saves a PNG) and [`DemoEGL_Onscreen_Swing`](panama-gl-samples/src/main/java/demos/panamagl/linux/DemoEGL_Onscreen_Swing.java) show both. The CI job `Build & Test (OpenGL over Vulkan, Zink)` runs the tests this way. See [OpenGL-Ecosystem.md](doc/OpenGL-Ecosystem.md) (in French) for EGL, GLVND, Zink and the other layers, and [Vulkan-Metal-Backends.md](doc/Vulkan-Metal-Backends.md) for the plan towards Vulkan and Metal.
+The demos [`DemoEGL_Offscreen`](panama-gl-samples/src/main/java/demos/panamagl/egl/DemoEGL_Offscreen.java) (headless, saves a PNG) and [`DemoEGL_Onscreen_Swing`](panama-gl-samples/src/main/java/demos/panamagl/egl/DemoEGL_Onscreen_Swing.java) show both. The CI job `Build & Test (OpenGL over Vulkan, Zink)` runs the tests this way. See [OpenGL-Ecosystem.md](doc/OpenGL-Ecosystem.md) (in French) for EGL, GLVND, Zink and the other layers, and [Vulkan-Metal-Backends.md](doc/Vulkan-Metal-Backends.md) for the plan towards Vulkan and Metal.
+
+#### Settings
+
+Every setting is a system property, or else an environment variable, read and checked by `panamagl.platform.Settings` : an unknown value fails with the valid ones, a file given explicitly but missing is an error (or a warning when optional), warnings go to the `System.Logger` named `panamagl`.
+
+| System property | Environment variable | Values |
+|---|---|---|
+| `panamagl.factory` | `PANAMAGL_FACTORY` | `linux`, `macos`, `windows` (default : the one of the OS), `egl` |
+| `panamagl.windows.opengl` | `PANAMAGL_WINDOWS_OPENGL` | `system` (default), `mesa-llvmpipe`, `mesa-d3d12`, `mesa-zink`, `mesa-zink-lavapipe` |
+| `panamagl.natives.dir` | | folder where native bundles are extracted |
+| `panamagl.mesa.egl`, `panamagl.mesa.gl`, `panamagl.mesa.glu`, `panamagl.mesa.vulkan` | | EGL library (all OS), Mesa libraries on macOS |
+| | `GALLIUM_DRIVER`, `LIBGL_ALWAYS_SOFTWARE`, `VK_DRIVER_FILES` | read by Mesa and the Vulkan loader ; PanamaGL warns when the renderer is not the driver requested |
 
 ### Build, test, deploy
 

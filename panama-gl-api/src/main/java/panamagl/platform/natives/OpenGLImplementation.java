@@ -30,6 +30,18 @@ package panamagl.platform.natives;
  * use the loaded <code>opengl32.dll</code>.
  */
 public final class OpenGLImplementation {
+  /** The libGL of Linux, shared by the GLX, GLUT and EGL contexts through GLVND. */
+  public static final String SYSTEM_LIBGL = "libGL of the system";
+
+  /** The OpenGL framework of Apple, used by the CGL and GLUT contexts of macOS. */
+  public static final String APPLE_OPENGL = "Apple OpenGL";
+
+  /** The libGL of Mesa installed by Homebrew on macOS, used by EGL contexts. */
+  public static final String MESA_HOMEBREW = "Mesa (Homebrew)";
+
+  /** The opengl32.dll of Windows, used by the WGL and GLUT contexts. */
+  public static final String WINDOWS_OPENGL32 = "Windows opengl32";
+
   private static String name;
   private static String origin;
 

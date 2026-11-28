@@ -88,6 +88,21 @@ public class FBO_linux extends AFBO implements FBO {
     this(0, 0);
   }
 
+  /**
+   * Resolves the functions of the framebuffer extension : the one of the context API of the OS by
+   * default, or the one of another API, e.g. EGL (see panama-gl-wrappers-egl).
+   */
+  protected panamagl.opengl.GLFunctionLoader functionLoader = new GLFunctionLoader_linux();
+
+  /** A FBO resolving its functions with the given loader, e.g. the one of an EGL context. */
+  public FBO_linux(int width, int height, panamagl.opengl.GLFunctionLoader functionLoader) {
+    this.functionLoader = functionLoader;
+    this.width = width;
+    this.height = height;
+    this.debug = Debug.check(FBO.class, FBO_linux.class);
+    init();
+  }
+
   public FBO_linux(int width, int height) {
     this.width = width;
     this.height = height;
@@ -102,47 +117,36 @@ public class FBO_linux extends AFBO implements FBO {
   protected void init() {
     classArena = Arena.ofShared();
     
-    MemorySegment function;
     
     // glGenFramebuffers
-    function = classArena.allocateFrom("glGenFramebuffersEXT");
-    glGenFramebuffers = gl_h.glXGetProcAddress(function);
+    glGenFramebuffers = functionLoader.getProcAddress("glGenFramebuffersEXT");
         
     // glBindFramebuffer
-    function = classArena.allocateFrom("glBindFramebufferEXT");
-    glBindFramebuffer = gl_h.glXGetProcAddress(function);
+    glBindFramebuffer = functionLoader.getProcAddress("glBindFramebufferEXT");
     
     // glFramebufferTexture2D
-    function = classArena.allocateFrom("glFramebufferTexture2DEXT");
-    glFramebufferTexture2D = gl_h.glXGetProcAddress(function);
+    glFramebufferTexture2D = functionLoader.getProcAddress("glFramebufferTexture2DEXT");
 
     // glGenRenderbuffers
-    function = classArena.allocateFrom("glGenRenderbuffersEXT");
-    glGenRenderbuffers = gl_h.glXGetProcAddress(function);
+    glGenRenderbuffers = functionLoader.getProcAddress("glGenRenderbuffersEXT");
     
     // glBindRenderbuffer
-    function = classArena.allocateFrom("glBindRenderbufferEXT");
-    glBindRenderbuffer = gl_h.glXGetProcAddress(function);
+    glBindRenderbuffer = functionLoader.getProcAddress("glBindRenderbufferEXT");
     
     // glRenderbufferStorage
-    function = classArena.allocateFrom("glRenderbufferStorageEXT");
-    glRenderbufferStorage = gl_h.glXGetProcAddress(function);
+    glRenderbufferStorage = functionLoader.getProcAddress("glRenderbufferStorageEXT");
     
     // glFramebufferRenderbuffer
-    function = classArena.allocateFrom("glFramebufferRenderbufferEXT");
-    glFramebufferRenderbuffer = gl_h.glXGetProcAddress(function);
+    glFramebufferRenderbuffer = functionLoader.getProcAddress("glFramebufferRenderbufferEXT");
     
     // glCheckFramebufferStatus
-    function = classArena.allocateFrom("glCheckFramebufferStatusEXT");
-    glCheckFramebufferStatus = gl_h.glXGetProcAddress(function);
+    glCheckFramebufferStatus = functionLoader.getProcAddress("glCheckFramebufferStatusEXT");
    
     // glDeleteRenderbuffers
-    function = classArena.allocateFrom("glDeleteRenderbuffersEXT");
-    glDeleteRenderbuffers = gl_h.glXGetProcAddress(function);
+    glDeleteRenderbuffers = functionLoader.getProcAddress("glDeleteRenderbuffersEXT");
     
     // glDeleteFramebuffers
-    function = classArena.allocateFrom("glDeleteFramebuffersEXT");
-    glDeleteFramebuffers = gl_h.glXGetProcAddress(function);
+    glDeleteFramebuffers = functionLoader.getProcAddress("glDeleteFramebuffersEXT");
     
   }
   

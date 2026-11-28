@@ -21,34 +21,27 @@ import opengl.linux.gl_h;
 import panamagl.opengl.GLFunctionLoader;
 
 /**
- * Resolve OpenGL functions with <code>glXGetProcAddress</code>, or with
- * <code>eglGetProcAddress</code> once PanamaGL created an {@link EGLContext_linux} in this process.
+ * Resolve OpenGL functions with <code>glXGetProcAddress</code>.
  * 
  * GLX returns context-independent addresses, so functions can be resolved before a context is made
  * current. Note that Mesa returns a dispatch stub even for functions that the driver does not
  * implement.
  * 
- * With GLVND, the addresses returned by GLX are dispatch stubs that also work with an EGL context,
- * but only EGL is guaranteed to return the functions of the implementation that EGL selected : the
- * EGL path hence uses <code>eglGetProcAddress</code>, without loading libEGL when EGL is not used.
+ * An EGL context resolves them with <code>eglGetProcAddress</code> instead : see
+ * <code>GLFunctionLoader_egl</code> in <code>panama-gl-wrappers-egl</code>.
  * 
  * @author Martin Pernollet
- * 
- * <p><img src="doc-files/egl-gl-glext.svg" alt="EGL, GL and GLEXT in PanamaGL" style="max-width:100%"/>
  */
 public class GLFunctionLoader_linux implements GLFunctionLoader {
   @Override
   public MemorySegment getProcAddress(String function) {
-    if (EGLContext_linux.isUsed()) {
-      return EGL_linux.get().procAddress(function);
-    }
     try (Arena arena = Arena.ofConfined()) {
       return gl_h.glXGetProcAddress(arena.allocateFrom(function));
     }
   }
 
-  /** @return the API resolving the functions : "EGL" or "GLX". */
+  /** @return the API resolving the functions : GLX. An EGL context uses GLFunctionLoader_egl. */
   public String getResolver() {
-    return EGLContext_linux.isUsed() ? "EGL" : "GLX";
+    return "GLX";
   }
 }

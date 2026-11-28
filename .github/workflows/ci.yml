@@ -104,7 +104,7 @@ jobs:
 
       # -------------------------------------------------------
       # macOS : Mesa from Homebrew, required by the EGL context tests
-      # (TestEGLContext_linux), which fail without it.
+      # (TestEGLContext of panama-gl-wrappers-egl), which fail without it.
       # -------------------------------------------------------
       - name: Install Mesa (macOS)
         if: runner.os == 'macOS'
@@ -193,7 +193,7 @@ jobs:
 
   # -------------------------------------------------------
   # OpenGL over Vulkan : run the tests on Linux with a headless
-  # EGL context (PANAMAGL_LINUX_CONTEXT=egl) and Mesa Zink
+  # EGL context (PANAMAGL_FACTORY=egl) and Mesa Zink
   # (GALLIUM_DRIVER=zink) on lavapipe, the CPU Vulkan driver of
   # Mesa (LIBGL_ALWAYS_SOFTWARE=1 lets Zink use a CPU device).
   #
@@ -228,7 +228,7 @@ jobs:
 
       - name: Build and test with Maven on Zink
         env:
-          PANAMAGL_LINUX_CONTEXT: egl
+          PANAMAGL_FACTORY: egl
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: zink
           JDK_JAVA_OPTIONS: -Dprism.order=sw
@@ -240,8 +240,8 @@ jobs:
 
       - name: Check the renderer is Zink
         run: |
-          report=panama-gl-wrappers-linux/target/surefire-reports/TEST-panamagl.platform.linux.TestEGLContext_linux_Zink.xml
-          grep -o "TestEGLContext_linux_Zink : [^&<]*" "$report"
+          report=panama-gl-wrappers-egl/target/surefire-reports/TEST-panamagl.platform.egl.TestEGLContext_Zink.xml
+          grep -o "TestEGLContext_Zink : [^&<]*" "$report"
           grep -q "zink Vulkan" "$report"
           ! grep -q "<skipped" "$report"
 
@@ -257,7 +257,7 @@ jobs:
           java --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true \
             -Djava.library.path=/usr/lib/x86_64-linux-gnu \
             -cp "panama-gl-samples/target/classes:$(cat panama-gl-samples/cp.txt)" \
-            demos.panamagl.linux.DemoEGL_Offscreen demo-zink/DemoEGL_Offscreen_Zink.png 480 360 50 \
+            demos.panamagl.egl.DemoEGL_Offscreen demo-zink/DemoEGL_Offscreen_Zink.png 480 360 50 \
             | tee demo-zink/output.txt
           grep -q "Over Vulkan (Zink) : true" demo-zink/output.txt
 
@@ -294,20 +294,24 @@ jobs:
   # Builds of mmozeiko/build-mesa.
   # -------------------------------------------------------
   windows-mesa:
-    name: Rendering (windows, ${{ matrix.opengl }})
+    name: Rendering (windows, ${{ matrix.opengl }}${{ matrix.factory && format(', {0}', matrix.factory) || '' }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         # Mesa of panama-gl-bindings-windows-mesa, selected by PANAMAGL_WINDOWS_OPENGL. Mesa d3d12
         # is tested by the build job.
-        opengl:
+        include:
           # OpenGL on the CPU
-          - mesa-llvmpipe
+          - opengl: mesa-llvmpipe
           # OpenGL over Vulkan, on lavapipe (Vulkan on the CPU)
-          - mesa-zink-lavapipe
+          - opengl: mesa-zink-lavapipe
+          # An EGL context (libEGL.dll of the bundle) on OpenGL on the CPU
+          - opengl: mesa-llvmpipe
+            factory: egl
     env:
       PANAMAGL_WINDOWS_OPENGL: ${{ matrix.opengl }}
+      PANAMAGL_FACTORY: ${{ matrix.factory }}
     steps:
       - uses: actions/checkout@v4
 
@@ -362,20 +366,20 @@ jobs:
         run: |
           # PowerShell splits unquoted -Dname.with.dots=value arguments : quote them
           mvn --batch-mode package --file pom.xml -pl panama-gl-samples -am "-Djacoco.skip=true" `
-            "-Dtest=TestMesa_windows,TestBackendRendering,TestRenderingBackend" "-Dsurefire.failIfNoSpecifiedTests=false"
+            "-Dtest=TestMesa_windows,TestEGLContext,TestBackendRendering,TestRenderingBackend" "-Dsurefire.failIfNoSpecifiedTests=false"
 
       - name: Upload renderings
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: renderings-windows-${{ matrix.opengl }}
+          name: renderings-windows-${{ matrix.opengl }}${{ matrix.factory && format('-{0}', matrix.factory) || '' }}
           path: panama-gl-samples/target/renderings
           if-no-files-found: ignore
 
   # -------------------------------------------------------
   # macOS : render the reference scene with the OpenGL of Mesa
   # (Homebrew), through a headless EGL context of Mesa
-  # (PANAMAGL_FACTORY=mesa-egl), rather than Apple OpenGL :
+  # (PANAMAGL_FACTORY=egl), rather than Apple OpenGL :
   # - llvmpipe : OpenGL on the CPU ;
   # - zink over KosmicKrisp : OpenGL over Vulkan over Metal ;
   # - zink over MoltenVK : OpenGL over Vulkan over Metal.
@@ -422,12 +426,12 @@ jobs:
 
       - name: Render the scenes
         env:
-          PANAMAGL_FACTORY: mesa-egl
+          PANAMAGL_FACTORY: egl
           GALLIUM_DRIVER: ${{ matrix.driver }}
           VK_DRIVER_FILES: ${{ matrix.icd }}
         run: |
           mvn --batch-mode package --file pom.xml -pl panama-gl-samples -am -Djacoco.skip=true \
-            -Dtest=TestEGLContext_linux,TestBackendRendering,TestRenderingBackend -Dsurefire.failIfNoSpecifiedTests=false
+            -Dtest=TestEGLContext,TestBackendRendering,TestRenderingBackend -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Upload renderings
         uses: actions/upload-artifact@v4
@@ -530,8 +534,10 @@ jobs:
               --allow-untested "PanamaGLFactory_macOS:x86_64:$reason"
             )
           fi
+          # The factories selected by default on each OS. The EGL factory, only used when requested,
+          # is tested by TestEGLContext in the build of every OS.
           python3 .github/scripts/tested_platforms.py reports \
-            panama-gl-wrappers-*/src/main/resources/META-INF/services/panamagl.factory.PanamaGLFactory \
+            panama-gl-wrappers-{linux,macos,windows}/src/main/resources/META-INF/services/panamagl.factory.PanamaGLFactory \
             --output tested-platforms.md "${allow[@]}"
 
       - uses: actions/upload-artifact@v4

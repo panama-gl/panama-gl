@@ -9,13 +9,13 @@ de la documentation des projets.
 ## Diagrammes
 
 Générés par [`doc/diagrams/generate-diagrams.py`](diagrams/generate-diagrams.py) dans les
-répertoires `doc-files` des paquets, pour être inclus dans la Javadoc (`EGLContext_linux`,
-`GLFunctionLoader_linux`, `MesaLibraries`, `PanamaGLFactory`).
+répertoires `doc-files` des paquets, pour être inclus dans la Javadoc (`EGLContext`,
+`GLFunctionLoader_egl`, `EGLLibraries`, `PanamaGLFactory`).
 
 | | |
 |---|---|
-| EGL, GL et GLEXT dans PanamaGL | ![](../panama-gl-wrappers-linux/src/main/java/panamagl/platform/linux/doc-files/egl-gl-glext.svg) |
-| De PanamaGL au matériel : EGL, Mesa, Zink, Vulkan, Metal, Direct3D 12 | ![](../panama-gl-wrappers-linux/src/main/java/panamagl/platform/linux/doc-files/egl-zink-stack.svg) |
+| EGL, GL et GLEXT dans PanamaGL | ![](../panama-gl-wrappers-egl/src/main/java/panamagl/platform/egl/doc-files/egl-gl-glext.svg) |
+| De PanamaGL au matériel : EGL, Mesa, Zink, Vulkan, Metal, Direct3D 12 | ![](../panama-gl-wrappers-egl/src/main/java/panamagl/platform/egl/doc-files/egl-zink-stack.svg) |
 | Chemins de rendu sur chaque OS et statut en CI | ![](../panama-gl-api/src/main/java/panamagl/factory/doc-files/backends-per-platform.svg) |
 | Dépendances natives de chaque configuration | ![](../panama-gl-api/src/main/java/panamagl/factory/doc-files/native-dependencies.svg) |
 
@@ -163,7 +163,7 @@ des **surfaces** et **résolvent les fonctions**.
 | Résoudre une fonction | `glXGetProcAddress` | `wglGetProcAddress` | symboles du framework | `eglGetProcAddress` |
 | Profils / versions | `GLX_ARB_create_context(_profile)` | `WGL_ARB_create_context(_profile)` | legacy 2.1 / core 3.2→4.1 | attributs de `eglCreateContext` |
 | API clientes | GL | GL | GL | **GL, GLES 1/2/3, OpenVG** |
-| Dans PanamaGL | `GLXContext_linux` (défaut) | `WGLContext_windows` (défaut) | `CGLContext_macOS` (défaut) | `EGLContext_linux` (option, testé en CI) |
+| Dans PanamaGL | `GLXContext_linux` (défaut) | `WGLContext_windows` (défaut) | `CGLContext_macOS` (défaut) | `EGLContext` (option, Linux, macOS, Windows ; testé en CI) |
 
 **GLUT/freeglut** n'est pas une API de liaison mais une boîte à outils au-dessus de celles-ci :
 fenêtre, boucle d'événements, polices bitmap, teapot. PanamaGL l'utilise comme contexte alternatif
@@ -220,21 +220,27 @@ EGL **remplace GLX, WGL ou CGL**, et **rien d'autre** :
 * **`GL` et `glext` ne changent pas.** Les mêmes types `PFNGL…PROC` sont invoqués avec des
   pointeurs obtenus autrement. C'est pour cela que le POC n'a rien eu à modifier dans
   `GL_linux` ni dans `FBO_linux`.
-* **Seule la colle change** : contexte (`EGLContext_linux`), et à terme résolution
+* **Seule la colle change** : contexte (`EGLContext`), et à terme résolution
   (`GLFunctionLoader_egl` avec `eglGetProcAddress`) et libs chargées.
 * **GLES** : EGL est la seule voie normalisée pour obtenir un contexte GLES. PanamaGL génère déjà les
   interfaces `GLES1_1_0`, `GLES2_2_0`… Un wrapper GLES (ANGLE sur Metal, D3D ou Vulkan) passerait
   forcément par EGL.
 
-### L'implémentation dans PanamaGL (Linux)
+### L'implémentation dans PanamaGL : le module `panama-gl-wrappers-egl`
+
+EGL n'est pas propre à un OS : il a son propre module, qui tourne sous Linux, macOS (Mesa de
+Homebrew) et Windows (Mesa du jar `panama-gl-bindings-windows-mesa`). Il dépend des wrappers des
+trois OS, et `panama-gl-wrappers-all` le contient. Il n'est utilisé que s'il est demandé par son
+nom : GLX, WGL et CGL restent les défauts.
 
 | Classe | Rôle |
 |---|---|
-| `EGL_linux` | Les 12 points d'entrée EGL utilisés, appelés par downcalls FFM écrits à la main. `libEGL.so.1` n'est ouvert qu'à la première utilisation : le chemin GLX ne le charge jamais. |
-| `EGLContext_linux` | Contexte sans fenêtre : platform *surfaceless* (repli sur `EGL_DEFAULT_DISPLAY`), sans config ni surface, profil **compatibility** par défaut ou **core** via `setCoreProfile(major, minor)`. Expose la platform, la version, le vendeur et les API clientes EGL. |
-| `GLFunctionLoader_linux` | Résout avec **`eglGetProcAddress`** dès qu'un contexte EGL a été créé dans le processus, avec `glXGetProcAddress` sinon. |
-| `GLUT_linux` | Appelle `glutInit` au premier appel GLUT quand le contexte est EGL et qu'un `DISPLAY` existe. Sans display, lève une `UnsupportedOperationException` explicite au lieu de laisser freeglut terminer la JVM. Les 128 méthodes `glut*` de `GL_linux` l'appellent d'abord (générateur JExtractGL : `glutInitializer`). |
-| `APanamaGLFactory_linux` | `setUseEGL(true)`, ou propriété `-Dpanamagl.linux.context=egl`, ou variable d'environnement `PANAMAGL_LINUX_CONTEXT=egl`. GLX reste le défaut. |
+| `EGL` | Les 12 points d'entrée EGL utilisés, appelés par downcalls FFM écrits à la main. La bibliothèque EGL n'est ouverte qu'à la première utilisation. |
+| `EGLLibraries` | Les bibliothèques EGL et OpenGL de chaque OS : système sous Linux, Mesa de Homebrew sous macOS (`/opt/homebrew` ou `/usr/local`), `libEGL.dll` et `opengl32.dll` d'un bundle Mesa sous Windows (pilote choisi par `PANAMAGL_WINDOWS_OPENGL`, `mesa-d3d12` par défaut). Une bibliothèque manquante lève une exception qui dit quoi installer. |
+| `EGLContext` | Contexte sans fenêtre : platform *surfaceless* (repli sur `EGL_DEFAULT_DISPLAY`), sans config ni surface, profil **compatibility** par défaut ou **core** via `setCoreProfile(major, minor)`. Compare le renderer obtenu au pilote demandé (`GALLIUM_DRIVER`, ou le pilote Mesa sous Windows) et journalise un avertissement si Mesa s'est rabattu sur un autre pilote ; explique un échec d'`eglInitialize` de Zink. |
+| `GLFunctionLoader_egl` | Résout avec **`eglGetProcAddress`**, puis parmi les symboles de la bibliothèque OpenGL chargée. Donné au binding GL et au FBO par la factory. |
+| `PanamaGLFactory_egl` | Sélectionnée par `-Dpanamagl.factory=egl` ou `PANAMAGL_FACTORY=egl`. Choisit le binding GL selon l'**ABI** de la bibliothèque OpenGL, pas selon l'OS : `GL_linux`/`FBO_linux` (en-têtes Khronos, LP64) sous Linux et macOS, `GL_windows`/`FBO_windows` (LLP64) sous Windows. |
+| `GLUT_linux` | Appelle `glutInit` au premier appel GLUT quand un `DISPLAY` existe. Sans display, lève une `UnsupportedOperationException` explicite au lieu de laisser freeglut terminer la JVM. Les 128 méthodes `glut*` de `GL_linux` l'appellent d'abord (générateur JExtractGL : `glutInitializer`). |
 
 Constats faits en l'implémentant :
 
@@ -255,18 +261,20 @@ Constats faits en l'implémentant :
   `glutInit`. Il sonde GLX, ce qui échoue sous Xvfb, mais c'est sans conséquence : le dessin GLUT
   passe par le contexte EGL.
 
-Tests (`panama-gl-wrappers-linux`) : `TestEGLContext_linux` (cycle de vie, sélection par la
-factory, résolution par EGL, VBO, shaders, profils compatibility et core, plusieurs contextes,
-absence de framebuffer par défaut, rendu en mode immédiat dans un FBO), `TestGLUT_linux` (sans et
-avec display), `TestEGLContext_linux_Zink` (ignoré si `GALLIUM_DRIVER` ne vaut pas `zink` :
-renderer Zink sur Vulkan, profil compatibility, rendu).
+Tests (`panama-gl-wrappers-egl`), obligatoires sous Linux et macOS, et sous Windows avec le jar
+Mesa : `TestEGLContext` (cycle de vie, sélection de la factory par son nom, résolution par EGL, VBO,
+shaders, profils compatibility et core, plusieurs contextes, absence de framebuffer par défaut,
+rendu en mode immédiat dans un FBO), `TestEGLContext_GLUT` (GLUT dans un contexte EGL, Linux avec
+display), `TestEGLContext_Renderer` (avertissements de repli de pilote),
+`TestEGLContext_Zink` (ignoré si `GALLIUM_DRIVER` ne vaut pas `zink` : renderer Zink sur Vulkan,
+profil compatibility, rendu).
 
-Démos : `panama-gl-samples` → `demos.panamagl.linux.DemoEGL_Offscreen` (headless, PNG + temps par
+Démos : `panama-gl-samples` → `demos.panamagl.egl.DemoEGL_Offscreen` (headless, PNG + temps par
 frame) et `DemoEGL_Onscreen_Swing` (fenêtre Swing) ; `jzy3d-tutorials-panama-gl-swing` →
 `SurfaceDemo_PanamaGL_EGL` (fenêtre ou `--offscreen fichier.png`).
 
 CI : le job **« Build & Test (OpenGL over Vulkan, Zink) »** installe lavapipe et lance toute la
-suite avec `PANAMAGL_LINUX_CONTEXT=egl GALLIUM_DRIVER=zink`. Il exclut seulement les 5 classes qui
+suite avec `PANAMAGL_FACTORY=egl GALLIUM_DRIVER=zink`. Il exclut seulement les 5 classes qui
 créent explicitement un contexte GLX ou GLUT, vérifie que le renderer est bien Zink, exécute la
 démo headless et publie son image.
 
@@ -460,7 +468,7 @@ possible mais non testé · ❌ non supporté.
 |---|---|---|---|---|
 | Linux x86_64, ARM64 | **GLX** (défaut) | pilote système ; en CI, Mesa llvmpipe sous **Xvfb** | 1.0 → 4.6 | ✅ |
 | Linux | GLUT (`useGLUT`) | idem | idem | ✅ (option) |
-| Linux | **EGL surfaceless** (`PANAMAGL_LINUX_CONTEXT=egl`, `-Dpanamagl.linux.context=egl` ou `setUseEGL(true)`) | Mesa llvmpipe | 4.5 compat | ✅ tests EGL dans le job Linux (sans X possible) |
+| Linux | **EGL surfaceless** (`PANAMAGL_FACTORY=egl` ou `-Dpanamagl.factory=egl`) | Mesa llvmpipe | 4.5 compat | ✅ tests EGL dans le job Linux (sans X possible) |
 | Linux | **EGL surfaceless + Zink** (`GALLIUM_DRIVER=zink`) | Mesa Zink → **Vulkan** (lavapipe) | 4.6 compat | ✅ job CI « OpenGL over Vulkan, Zink » (suite complète hors tests GLX/GLUT explicites) |
 | Linux | EGL device (GPU NVIDIA headless) | pilote NVIDIA | — | ⚠️ |
 | Linux / Wayland | EGL | pilote système | — | ⚠️ (Xwayland + GLX aujourd'hui) |
@@ -471,7 +479,7 @@ possible mais non testé · ❌ non supporté.
 | Windows | WGL + Mesa Zink sur dzn | Zink → Vulkan (dzn) → Direct3D 12 | — | ❌ Zink ne démarre pas sur dzn (WARP) |
 | macOS ARM64, x86_64 | **CGL** (défaut) | `OpenGL.framework` (sur Metal en Apple Silicon ; « Apple Software Renderer » sur les runners CI) | 2.1 legacy ; 3.x en core | ✅ (x86_64 sur `main` uniquement) |
 | macOS | GLUT.framework | idem | idem | ✅ (option) |
-| macOS | EGL Mesa (Homebrew), `PanamaGLFactory_linux` + `setUseEGL(true)` | Mesa llvmpipe | 4.6 compat | ✅ job « Rendering (macos, Mesa llvmpipe) » |
+| macOS | EGL Mesa (Homebrew), `PANAMAGL_FACTORY=egl` | Mesa llvmpipe | 4.6 compat | ✅ job « Rendering (macos, Mesa llvmpipe) » |
 | macOS | EGL Mesa + Zink + KosmicKrisp | Zink → Vulkan → Metal | — | ❌ en CI : aucun device Vulkan sur le runner |
 | macOS | EGL Mesa + Zink + MoltenVK | Zink → Vulkan → Metal | — | ❌ MoltenVK n'a pas `nullDescriptor` (robustness2), exigé par Zink |
 | macOS | EGL ANGLE | GLES 3 → Metal | GLES 3.0 | 🔭 (painter GLES requis) |
@@ -550,4 +558,4 @@ Trame prévue, à documenter dans un second temps :
 * [mesa-dist-win](https://github.com/pal1000/mesa-dist-win), [mmozeiko/build-mesa](https://github.com/mmozeiko/build-mesa)
 * [LunarG – KosmicKrisp](https://www.lunarg.com/lunarg-achieves-vulkan-1-3-conformance-with-kosmickrisp-on-apple-silicon/)
 * Code PanamaGL : `README.md` (*GL API and implementations*), `.github/workflows/ci.yml`,
-  `panama-gl-bindings/scripts/*`, `GLFunctionLoader_*`, `EGLContext_linux`.
+  `panama-gl-bindings/scripts/*`, `GLFunctionLoader_*`, `EGLContext`.

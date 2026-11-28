@@ -112,7 +112,7 @@ public class RenderingBackend {
     return slug(a);
   }
 
-  /** GLXContext_linux -> glx, EGLContext_linux -> egl, CGLContext_macOS -> cgl, ... */
+  /** GLXContext_linux -> glx, EGLContext -> egl, CGLContext_macOS -> cgl, ... */
   static String context(String contextClass) {
     String c = contextClass;
     int underscore = c.indexOf('_');

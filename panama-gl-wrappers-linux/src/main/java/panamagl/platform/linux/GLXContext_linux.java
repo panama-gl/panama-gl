@@ -40,7 +40,7 @@ public class GLXContext_linux extends AGLContext implements GLContext{
   public GLXContext_linux() {
     super();
     
-    OpenGLImplementation.claim(MesaLibraries.SYSTEM_LIBGL, "libGL of the system");
+    OpenGLImplementation.claim(OpenGLImplementation.SYSTEM_LIBGL, "libGL of the system");
     NativeLibLoader.load();
     
     initArena();

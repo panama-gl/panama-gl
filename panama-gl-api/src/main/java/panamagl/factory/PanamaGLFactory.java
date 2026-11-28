@@ -144,28 +144,96 @@ public interface PanamaGLFactory extends PlatformMatcher {
     return selectFor(os);
   }
 
+  /** System property naming the factory to use, see {@link #getName()}. */
+  public static final String FACTORY_PROPERTY = "panamagl.factory";
+
+  /** Environment variable read when {@link #FACTORY_PROPERTY} is not set. */
+  public static final String FACTORY_ENVIRONMENT = "PANAMAGL_FACTORY";
+
+  /**
+   * @return the name of the factory, as given to {@link #FACTORY_PROPERTY} : linux, macos,
+   *         windows, egl... By default, the suffix of the class name in lower case
+   *         (<code>PanamaGLFactory_macOS</code> : macos).
+   */
+  default String getName() {
+    String name = getClass().getSimpleName();
+    return name.substring(name.lastIndexOf('_') + 1).toLowerCase(java.util.Locale.ROOT);
+  }
+
+  /**
+   * @return true if the factory is selected when it matches the platform and none is requested,
+   *         false for a factory only used when requested by name, e.g. the EGL one.
+   */
+  default boolean isAutoSelected() {
+    return true;
+  }
+
+  /**
+   * The factory requested by {@link #FACTORY_PROPERTY} (or the environment variable
+   * {@link #FACTORY_ENVIRONMENT}) if set, otherwise the first auto selected factory of the
+   * classpath matching the platform.
+   *
+   * @throws IllegalStateException if the requested factory is not in the classpath or does not run
+   *         on this platform, or if no factory matches the platform.
+   */
   public static PanamaGLFactory selectFor(Platform platform) {
-    ServiceLoader<PanamaGLFactory> factories =
+    ServiceLoader<PanamaGLFactory> loader =
         ServiceLoader.load(PanamaGLFactory.class, PanamaGLFactory.class.getClassLoader());
+    java.util.List<PanamaGLFactory> factories = new java.util.ArrayList<>();
+    loader.forEach(factories::add);
 
     boolean debug = Debug.check(PanamaGLFactory.class);
-    
+
+    java.util.Optional<panamagl.platform.Settings.Value> requested =
+        panamagl.platform.Settings.get(FACTORY_PROPERTY, FACTORY_ENVIRONMENT);
+    if (requested.isPresent()) {
+      String name = requested.get().value();
+      for (PanamaGLFactory factory : factories) {
+        if (factory.getName().equalsIgnoreCase(name)) {
+          if (!factory.matches(platform))
+            throw new IllegalStateException("The factory '" + name + "' requested by "
+                + requested.get().source() + " does not run on " + platform);
+          Debug.debug(debug, "PanamaGLFactory : " + factory.getClass().getName() + " requested by "
+              + requested.get().source());
+          return factory;
+        }
+      }
+      throw new IllegalStateException("Unknown factory '" + name + "' requested by "
+          + requested.get().source() + " : the factories in the classpath are "
+          + factories.stream().map(PanamaGLFactory::getName).sorted().toList()
+          + ("egl".equalsIgnoreCase(name) ? " : add the dependency to panama-gl-wrappers-egl" : ""));
+    }
+
+    return selectDefault(platform, factories, debug);
+  }
+
+  /**
+   * @return the first auto selected factory of the classpath matching the platform, whatever the
+   *         factory requested by {@link #FACTORY_PROPERTY} : the factory of the OS.
+   * @throws IllegalStateException if no factory matches the platform.
+   */
+  public static PanamaGLFactory selectDefaultFor(Platform platform) {
+    java.util.List<PanamaGLFactory> factories = new java.util.ArrayList<>();
+    ServiceLoader.load(PanamaGLFactory.class, PanamaGLFactory.class.getClassLoader()).forEach(factories::add);
+    return selectDefault(platform, factories, Debug.check(PanamaGLFactory.class));
+  }
+
+  private static PanamaGLFactory selectDefault(Platform platform, java.util.List<PanamaGLFactory> factories,
+      boolean debug) {
     for (PanamaGLFactory factory : factories) {
-      if (factory.matches(platform)) {
+      if (factory.isAutoSelected() && factory.matches(platform)) {
         Debug.debug(debug, "PanamaGLFactory : " + factory.getClass().getName() + " matching " + platform);
         return factory;
       }
       else {
-        Debug.debug(debug, "PanamaGLFactory : " + factory.getClass().getName() + " not matching platform");
+        Debug.debug(debug, "PanamaGLFactory : " + factory.getClass().getName() + " not selected for " + platform);
       }
     }
     throw new IllegalStateException("No factory found for " + platform
         + " : add the dependency to " + wrapperArtifact(platform)
         + " or to panama-gl-wrappers-all, which contains the wrappers of all OS");
-    // return null;
   }
 
-  /** The artifact containing the wrapper of the OS of a platform, e.g. panama-gl-wrappers-linux. */
   static String wrapperArtifact(Platform platform) {
     if (platform.isWindows())
       return "panama-gl-wrappers-windows";

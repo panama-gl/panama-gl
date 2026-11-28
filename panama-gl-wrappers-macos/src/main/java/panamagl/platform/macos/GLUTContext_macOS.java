@@ -54,7 +54,7 @@ public class GLUTContext_macOS extends AGLContext implements GLContext {
   /** Initialize GLUT if input arg is true, and create a window */
   public void init(boolean forceLoadGlut) {
     // A JVM can only use one OpenGL implementation : not Apple's and Mesa's (EGL) together
-    OpenGLImplementation.claim(CGLContext_macOS.APPLE_OPENGL, "/System/Library/Frameworks/OpenGL.framework");
+    OpenGLImplementation.claim(OpenGLImplementation.APPLE_OPENGL, "/System/Library/Frameworks/OpenGL.framework");
     NativeLibLoader.load();
 
     initArena();

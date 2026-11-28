@@ -60,11 +60,11 @@ Voir aussi [OpenGL-Ecosystem.md](OpenGL-Ecosystem.md) : les libs, les couches (G
 
 ### POC réalisé (Linux)
 
-* `EGLContext_linux` : contexte OpenGL **headless** via EGL `surfaceless` (7 downcalls FFM
+* `EGLContext` (module `panama-gl-wrappers-egl`) : contexte OpenGL **headless** via EGL `surfaceless` (7 downcalls FFM
   écrits à la main, sans JExtract). Profil *compatibility* demandé.
-* Sélection par `-Dpanamagl.linux.context=egl` dans `APanamaGLFactory_linux` ; GLX reste le
+* Sélection par `-Dpanamagl.factory=egl` (`PanamaGLFactory_egl`) ; GLX reste le
   défaut.
-* `TestEGLContext_linux` : triangle en mode immédiat → `FBO_linux` → `readPixels` → pixels
+* `TestEGLContext` : triangle en mode immédiat → `FBO_linux` → `readPixels` → pixels
   vérifiés.
 
 Résultats (Mesa 25.2.8, lavapipe = Vulkan CPU, **sans serveur X**) :
@@ -77,7 +77,7 @@ EGL + Zink : 4.6 (Compatibility Profile) Mesa 25.2.8 / zink Vulkan 1.4(llvmpipe)
 Chart Jzy3D complet (`TestPanamaGLOffscreenCanvas` : surface + colorbar + texte, `debugGL` actif) :
 
 ```
--Dpanamagl.linux.context=egl  GALLIUM_DRIVER=zink  LIBGL_ALWAYS_SOFTWARE=1
+-Dpanamagl.factory=egl  GALLIUM_DRIVER=zink  LIBGL_ALWAYS_SOFTWARE=1
 -> test vert, libvulkan_lvp.so chargée (vérifié avec LD_DEBUG),
    image identique au pixel près à celle de GLX/llvmpipe (0 / 76 800 pixels différents)
 ```
@@ -212,7 +212,7 @@ immédiat devient beaucoup plus simple.
 | Phase | Contenu | Estimation* | Critère de sortie |
 |---|---|---|---|
 | 0 ✅ | POC EGL + Zink (ce document) | fait | chart Jzy3D identique au pixel près sur Vulkan |
-| 1 🟡 | Industrialiser le niveau 1 Linux/Windows + job CI Zink ; spike macOS (Zink+KosmicKrisp vs ANGLE) | 1–2 sem. + 1 sem. spike | tests PanamaGL de Jzy3D verts sur Zink en CI. **Linux fait** : `EGLContext_linux`, `eglGetProcAddress`, GLUT à la demande, tests unitaires, démos, job CI Zink (voir [OpenGL-Ecosystem.md §5](OpenGL-Ecosystem.md#5-egl-en-détail-et-comment-il-se-greffe-à-gl-et-glext)). Restent : Windows (Zink), le spike macOS, et les tests Jzy3D en CI sur Zink. |
+| 1 🟡 | Industrialiser le niveau 1 Linux/Windows + job CI Zink ; spike macOS (Zink+KosmicKrisp vs ANGLE) | 1–2 sem. + 1 sem. spike | tests PanamaGL de Jzy3D verts sur Zink en CI. **Fait** : module `panama-gl-wrappers-egl` (`EGLContext` sous Linux, macOS et Windows), `eglGetProcAddress`, GLUT à la demande, tests unitaires, démos, job CI Zink (voir [OpenGL-Ecosystem.md §5](OpenGL-Ecosystem.md#5-egl-en-détail-et-comment-il-se-greffe-à-gl-et-glext)). Restent : Windows (Zink), le spike macOS, et les tests Jzy3D en CI sur Zink. |
 | 2 | `FixedFunctionPainter` + `RenderBackend` + `GLCoreBackend` | 4–6 sem. | `PainterGPUConformance` et tests d'images verts en GL core, y compris macOS 4.1 core |
 | 3 | `VulkanBackend` (bindings JExtract `vulkan.h` dans panama-gl-bindings), cible offscreen + readback, généralisation des canvas PanamaGL | 4–6 sem. | mêmes tests verts sur lavapipe (CI) et un GPU réel ; macOS via KosmicKrisp |
 | 4 | `RecordingPainter` + `RenderItem` pour Scatter/Surface | 3–4 sem. | gain FPS mesuré (benchmark grosse surface / 1M points) |
@@ -231,12 +231,12 @@ garde un intérêt indépendant du backend.
 sudo apt-get install mesa-vulkan-drivers libegl1 openjdk-25-jdk-headless
 
 # PanamaGL : test EGL, sur OpenGL natif puis sur Vulkan
-mvn test -pl panama-gl-wrappers-linux -Dtest=TestEGLContext_linux
+mvn test -pl panama-gl-wrappers-egl -Dtest=TestEGLContext
 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink \
-  mvn test -pl panama-gl-wrappers-linux -Dtest=TestEGLContext_linux
+  mvn test -pl panama-gl-wrappers-egl -Dtest=TestEGLContext
 
 # Jzy3D (après mvn install de panama-gl) : chart offscreen sur Vulkan, sans X
-_JAVA_OPTIONS=-Dpanamagl.linux.context=egl LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink \
+_JAVA_OPTIONS=-Dpanamagl.factory=egl LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink \
   mvn test -pl jzy3d-bindings/jzy3d-native-panama-gl-swing -Dtest=TestPanamaGLOffscreenCanvas
 ```
 
@@ -255,7 +255,7 @@ _JAVA_OPTIONS=-Dpanamagl.linux.context=egl LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVE
 | Profil compatibility | Limité à GL 3.0 en 2021 ; **GL 4.6 Compatibility** avec Mesa 25.2, d'après notre POC. |
 
 Le cas Minecraft valide notre direction : en EGL, sans X11, on contourne exactement ce qui bloquait
-en 2022 (GLX → XQuartz). Notre `EGLContext_linux` est transposable à macOS avec le `libEGL.dylib`
+en 2022 (GLX → XQuartz). Notre `EGLContext` est transposable à macOS avec le `libEGL.dylib`
 de Mesa.
 
 ### Ce que Zink apporte
