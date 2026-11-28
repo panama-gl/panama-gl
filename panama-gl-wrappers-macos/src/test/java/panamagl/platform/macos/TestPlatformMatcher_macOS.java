@@ -36,7 +36,7 @@ public class TestPlatformMatcher_macOS {
 
   @Test
   public void whenSelectingFactory_ThenGetTheOneOfTheOSWhateverTheCPU() {
-    Assert.assertTrue(PanamaGLFactory.selectFor(X64) instanceof PanamaGLFactory_macOS);
-    Assert.assertTrue(PanamaGLFactory.selectFor(ARM64) instanceof PanamaGLFactory_macOS);
+    Assert.assertTrue(PanamaGLFactory.selectDefaultFor(X64) instanceof PanamaGLFactory_macOS);
+    Assert.assertTrue(PanamaGLFactory.selectDefaultFor(ARM64) instanceof PanamaGLFactory_macOS);
   }
 }

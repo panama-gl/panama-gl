@@ -26,8 +26,6 @@ import panamagl.offscreen.FBOReader_AWT;
 import panamagl.opengl.GL;
 import panamagl.opengl.GLContext;
 import panamagl.opengl.GLError;
-import panamagl.platform.linux.APanamaGLFactory_linux;
-import panamagl.platform.linux.PanamaGLFactory_linux;
 
 /**
  * Render scenes offscreen, in a FBO, and read them back as images.
@@ -36,8 +34,8 @@ import panamagl.platform.linux.PanamaGLFactory_linux;
  * java ... demos.panamagl.rendering.SceneRenderer [scene|all] [output dir] [width] [height]
  * </pre>
  *
- * With <code>PANAMAGL_FACTORY=mesa-egl</code>, renders through Mesa's EGL (Linux, macOS with
- * Homebrew's Mesa), e.g. on Zink with <code>GALLIUM_DRIVER=zink</code>.
+ * With <code>PANAMAGL_FACTORY=egl</code>, renders through EGL (Linux, and macOS and Windows with
+ * Mesa), e.g. on Zink with <code>GALLIUM_DRIVER=zink</code>.
  */
 public class SceneRenderer implements AutoCloseable {
   /** The result of a rendering. */
@@ -56,13 +54,11 @@ public class SceneRenderer implements AutoCloseable {
     this.profile = new GLProfile(gl);
   }
 
-  /** The factory of the platform, or the EGL factory of Mesa if PANAMAGL_FACTORY=mesa-egl. */
+  /**
+   * The factory of the platform, or the one named by <code>-Dpanamagl.factory</code> or
+   * <code>PANAMAGL_FACTORY</code>, e.g. <code>egl</code>.
+   */
   public static PanamaGLFactory defaultFactory() {
-    if ("mesa-egl".equalsIgnoreCase(System.getenv("PANAMAGL_FACTORY"))) {
-      APanamaGLFactory_linux mesa = new PanamaGLFactory_linux();
-      mesa.setUseEGL(true);
-      return mesa;
-    }
     return PanamaGLFactory.select();
   }
 

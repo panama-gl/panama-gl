@@ -9,7 +9,7 @@ public class TestRenderingBackend {
 
   @Test
   public void zinkOnLavapipe() {
-    RenderingBackend b = new RenderingBackend("Linux", "amd64", "EGLContext_linux",
+    RenderingBackend b = new RenderingBackend("Linux", "amd64", "EGLContext",
         "zink Vulkan 1.4(llvmpipe (LLVM 20.1.2, 256 bits) (MESA_LLVMPIPE))",
         "4.6 (Compatibility Profile) Mesa 25.2.8", "Mesa");
     Assert.assertEquals("vulkan-zink-lavapipe", b.getBackend());

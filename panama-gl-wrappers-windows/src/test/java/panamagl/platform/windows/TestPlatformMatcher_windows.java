@@ -36,7 +36,7 @@ public class TestPlatformMatcher_windows {
 
   @Test
   public void whenSelectingFactory_ThenGetTheOneOfTheOSWhateverTheCPU() {
-    Assert.assertTrue(PanamaGLFactory.selectFor(X64) instanceof PanamaGLFactory_windows);
-    Assert.assertTrue(PanamaGLFactory.selectFor(ARM64) instanceof PanamaGLFactory_windows);
+    Assert.assertTrue(PanamaGLFactory.selectDefaultFor(X64) instanceof PanamaGLFactory_windows);
+    Assert.assertTrue(PanamaGLFactory.selectDefaultFor(ARM64) instanceof PanamaGLFactory_windows);
   }
 }

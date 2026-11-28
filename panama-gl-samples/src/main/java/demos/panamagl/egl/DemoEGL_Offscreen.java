@@ -13,7 +13,7 @@
  * if not, write to the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
  * 02110-1301, USA
  *******************************************************************************/
-package demos.panamagl.linux;
+package demos.panamagl.egl;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -27,8 +27,8 @@ import panamagl.offscreen.FBO;
 import panamagl.offscreen.FBOReader_AWT;
 import panamagl.opengl.GL;
 import panamagl.opengl.GLError;
-import panamagl.platform.linux.APanamaGLFactory_linux;
-import panamagl.platform.linux.EGLContext_linux;
+import panamagl.platform.egl.PanamaEGLFactory;
+import panamagl.platform.egl.EGLContext;
 
 /**
  * Render a fixed function OpenGL scene without any window nor X display, through a headless EGL
@@ -40,13 +40,16 @@ import panamagl.platform.linux.EGLContext_linux;
  * <p>Run it on the default OpenGL implementation, or on OpenGL over Vulkan with Mesa Zink :
  *
  * <pre>
- * mvn -pl panama-gl-samples exec:java -Dexec.mainClass=demos.panamagl.linux.DemoEGL_Offscreen
+ * mvn -pl panama-gl-samples exec:java -Dexec.mainClass=demos.panamagl.egl.DemoEGL_Offscreen
  *
- * GALLIUM_DRIVER=zink mvn -pl panama-gl-samples exec:java -Dexec.mainClass=demos.panamagl.linux.DemoEGL_Offscreen
+ * GALLIUM_DRIVER=zink mvn -pl panama-gl-samples exec:java -Dexec.mainClass=demos.panamagl.egl.DemoEGL_Offscreen
  *
  * # on a computer without GPU, let Zink use the lavapipe CPU Vulkan driver (mesa-vulkan-drivers) :
  * LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=zink ...
  * </pre>
+ *
+ * <p>On Windows, the Mesa driver is selected with -Dpanamagl.windows.opengl (default mesa-d3d12), see
+ * EGLLibraries. On macOS, Mesa is installed with 'brew install mesa mesa-glu'.
  *
  * VM ARGS : --enable-native-access=ALL-UNNAMED -Djava.library.path=.:/usr/lib/x86_64-linux-gnu/
  *
@@ -60,15 +63,11 @@ public class DemoEGL_Offscreen {
     int height = args.length > 2 ? Integer.parseInt(args[2]) : 360;
     int frames = args.length > 3 ? Integer.parseInt(args[3]) : 100;
 
-    // Select the Linux factory and ask it a headless EGL context
-    PanamaGLFactory factory = PanamaGLFactory.select();
-    if (!(factory instanceof APanamaGLFactory_linux)) {
-      System.err.println("This demo runs on Linux only : " + factory.getClass().getSimpleName());
-      return;
-    }
-    ((APanamaGLFactory_linux) factory).setUseEGL(true);
+    // The EGL factory : a headless EGL context, on Linux, macOS (Mesa of Homebrew) and Windows (Mesa)
 
-    EGLContext_linux context = (EGLContext_linux) factory.newGLContext();
+    PanamaGLFactory factory = new PanamaEGLFactory();
+
+    EGLContext context = (EGLContext) factory.newGLContext();
     GL gl = factory.newGL();
     GLProfile profile = new GLProfile(gl);
 

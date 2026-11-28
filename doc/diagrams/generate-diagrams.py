@@ -12,7 +12,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
-LINUX_DOC = ROOT / "panama-gl-wrappers-linux/src/main/java/panamagl/platform/linux/doc-files"
+EGL_DOC = ROOT / "panama-gl-wrappers-egl/src/main/java/panamagl/platform/egl/doc-files"
 FACTORY_DOC = ROOT / "panama-gl-api/src/main/java/panamagl/factory/doc-files"
 
 FONT = "DejaVu Sans, Helvetica, Arial, sans-serif"
@@ -117,17 +117,17 @@ def egl_gl_glext():
     """How EGL plugs into the GL and GLEXT bindings of PanamaGL."""
     s = Svg(1060, 640, "EGL in PanamaGL : EGL only replaces GLX, the GL and GLEXT calls do not change")
     # Java column
-    s.box(30, 70, 300, 70, ["EGLContext_linux", "creates the context, makes it current"], JAVA)
-    s.box(380, 70, 300, 70, ["GL_linux", "the GL interface of PanamaGL"], JAVA)
-    s.box(750, 70, 280, 70, ["FBO_linux", "render target, glReadPixels"], JAVA)
+    s.box(30, 70, 300, 70, ["EGLContext", "creates the context, makes it current"], JAVA)
+    s.box(380, 70, 300, 70, ["GL_linux | GL_windows_egl", "the GL binding of the ABI"], JAVA)
+    s.box(750, 70, 280, 70, ["FBO_linux | FBO_windows", "render target, glReadPixels"], JAVA)
     # EGL calls
-    s.box(30, 200, 300, 160, ["EGL_linux (libEGL)", "eglGetPlatformDisplay(SURFACELESS)",
+    s.box(30, 200, 300, 160, ["EGL (libEGL)", "eglGetPlatformDisplay(SURFACELESS)",
                               "eglInitialize", "eglBindAPI(EGL_OPENGL_API)",
                               "eglCreateContext(compatibility)", "eglMakeCurrent(no surface)",
                               "eglGetProcAddress"], BINDING, size=13, mono_rest=True)
     s.arrow(180, 140, 180, 200)
     # GL direct calls
-    s.box(380, 200, 220, 70, ["opengl.linux.gl_h", "GL 1.0 to 1.3", "called directly"], BINDING)
+    s.box(380, 200, 220, 70, ["gl_h of Linux | Windows", "GL 1.0 to 1.3", "called directly"], BINDING)
     s.arrow(490, 140, 490, 200)
     s.text(484, 175, "glClear, glBegin...", size=11, font=MONO, color="#444", anchor="end")
     # GLEXT calls
@@ -135,8 +135,8 @@ def egl_gl_glext():
           BINDING)
     s.arrow(650, 140, 650, 290)
     s.text(656, 175, "glGenFramebuffers...", size=11, font=MONO, color="#444")
-    s.box(750, 200, 280, 160, ["GLFunctionLoader_linux", "eglGetProcAddress of EGL_linux",
-                               "once an EGL context exists,", "glXGetProcAddress otherwise.",
+    s.box(750, 200, 280, 160, ["GLFunctionLoader_egl", "eglGetProcAddress, given to",
+                               "the GL binding and the FBO", "by PanamaEGLFactory.",
                                "Resolved at the first call,", "then cached."], BINDING)
     s.arrow(750, 325, 682, 325)
     s.text(716, 316, "pointer", size=11, font=MONO, color="#444", anchor="middle")
@@ -153,17 +153,17 @@ def egl_gl_glext():
            "glext.h of Khronos for the others (types PFNGL...PROC).", size=13)
     s.text(30, 569, "• Surfaceless : no window nor display. PanamaGL always renders in a FBO, then reads "
            "the pixels back to show them in AWT, Swing, JavaFX or SWT.", size=13)
-    s.text(30, 591, "• Selected with PANAMAGL_LINUX_CONTEXT=egl, -Dpanamagl.linux.context=egl or "
-           "APanamaGLFactory_linux.setUseEGL(true). GLX remains the default.", size=13)
-    s.text(30, 613, "• On macOS, the same classes run with Mesa's libEGL and libGL (Homebrew) : see "
-           "MesaLibraries.", size=13)
-    s.save(LINUX_DOC / "egl-gl-glext.svg")
+    s.text(30, 591, "• Module panama-gl-wrappers-egl, selected with PANAMAGL_FACTORY=egl or "
+           "-Dpanamagl.factory=egl : GLX, WGL and CGL remain the defaults.", size=13)
+    s.text(30, 613, "• Linux : libEGL of the system. macOS : Mesa of Homebrew. Windows : libEGL.dll of "
+           "the Mesa bundle of panama-gl-bindings-windows-mesa. See EGLLibraries.", size=13)
+    s.save(EGL_DOC / "egl-gl-glext.svg")
 
 
 def egl_zink_stack():
     """The layers from PanamaGL to the hardware through EGL, Mesa, Zink and Vulkan."""
     s = Svg(1110, 760, "From PanamaGL to the hardware with EGL, Mesa and Zink")
-    s.box(300, 60, 500, 56, ["PanamaGL : GL_linux, EGLContext_linux, FBO_linux",
+    s.box(300, 60, 500, 56, ["PanamaGL : EGLContext, GL and FBO of the ABI",
                              "the same OpenGL calls whatever the backend"], JAVA)
     s.box(300, 150, 500, 56, ["libEGL + libGL", "Linux : GLVND dispatch (libEGL.so.1, libGL.so.1)   "
                               "macOS : Mesa (Homebrew)"], BINDING)
@@ -205,7 +205,7 @@ def egl_zink_stack():
     s.text(40, 740, "LIBGL_ALWAYS_SOFTWARE=1 lets Zink use a CPU Vulkan device (lavapipe). "
            "Zink needs Vulkan features that MoltenVK lacks (nullDescriptor of robustness2).",
            size=12, italic=True, color="#444")
-    s.save(LINUX_DOC / "egl-zink-stack.svg")
+    s.save(EGL_DOC / "egl-zink-stack.svg")
 
 
 def backends_per_platform():
@@ -277,7 +277,7 @@ def backends_per_platform():
         bx += s.badge(bx, 808, st) + 10
     s.text(640, 848, "Images : CI job « Rendering comparison », artifact rendering-comparison.",
            size=12, italic=True, color="#444")
-    s.save(FACTORY_DOC / "backends-per-platform.svg", LINUX_DOC / "backends-per-platform.svg")
+    s.save(FACTORY_DOC / "backends-per-platform.svg", EGL_DOC / "backends-per-platform.svg")
 
 
 def native_dependencies():
@@ -286,21 +286,23 @@ def native_dependencies():
         ("Linux, GLX (default)", "system", "libGL.so.1, libGLX, libGLU, libglut",
          "apt install libgl1 libglu1-mesa freeglut3", "(none)"),
         ("Linux, EGL", "system", "libEGL.so.1, libGL.so.1 (GLVND)", "apt install libegl1 libgl1",
-         "PANAMAGL_LINUX_CONTEXT=egl"),
+         "PANAMAGL_FACTORY=egl"),
         ("Linux, EGL + Zink", "system", "+ libvulkan.so.1\n+ a Vulkan driver",
          "apt install mesa-vulkan-drivers\n(lavapipe, radv, anv, nvk) or GPU driver",
          "GALLIUM_DRIVER=zink\n+ LIBGL_ALWAYS_SOFTWARE=1 on CPU"),
         ("Windows, WGL (default)", "system", "opengl32.dll, glu32.dll\n+ GPU driver (ICD)", "(none)",
          "(none)"),
-        ("Windows, Mesa", "shipped", "Mesa opengl32.dll\n(llvmpipe | d3d12 | zink)",
-         "mmozeiko/build-mesa\nor mesa-dist-win",
-         "-Dnative.lib.path.windows=\n<mesa dir>;C:\\Windows\\system32"),
-        ("Windows, Mesa Zink", "shipped", "+ vulkan-1.dll\n+ lavapipe or dzn ICD",
-         "GPU driver or Vulkan runtime ; ICD in\nHKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers",
-         "GALLIUM_DRIVER=zink"),
+        ("Windows, Mesa", "jar", "Mesa opengl32.dll\n(llvmpipe | d3d12 | zink)",
+         "panama-gl-bindings-windows-mesa\n(native bundles)",
+         "PANAMAGL_WINDOWS_OPENGL=\nmesa-llvmpipe | mesa-d3d12 | ..."),
+        ("Windows, Mesa EGL", "jar", "+ libEGL.dll of the bundle",
+         "panama-gl-bindings-windows-mesa", "PANAMAGL_FACTORY=egl"),
+        ("Windows, Mesa Zink", "jar", "+ vulkan-1.dll\n+ lavapipe ICD (jar)",
+         "GPU driver or Vulkan runtime ; elevated :\nICD in HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers",
+         "PANAMAGL_WINDOWS_OPENGL=\nmesa-zink | mesa-zink-lavapipe"),
         ("macOS, CGL (default)", "system", "OpenGL.framework\nGLUT.framework", "(none)", "(none)"),
         ("macOS, Mesa EGL", "Homebrew", "libEGL.dylib, libGL.dylib\nlibGLU.dylib",
-         "brew install mesa mesa-glu", "PanamaGLFactory_linux\n+ setUseEGL(true)"),
+         "brew install mesa mesa-glu", "PANAMAGL_FACTORY=egl"),
         ("macOS, Mesa Zink", "Homebrew", "+ libvulkan.1.dylib\n+ KosmicKrisp or MoltenVK",
          "brew install vulkan-loader molten-vk",
          "GALLIUM_DRIVER=zink\nVK_DRIVER_FILES=...icd.json"),
@@ -335,7 +337,7 @@ def native_dependencies():
            "« system » : installed with the OS or its packages.  « shipped » : to distribute with "
            "the application.  « Homebrew » : to install on the Mac.", size=12, italic=True,
            color="#444")
-    s.save(LINUX_DOC / "native-dependencies.svg", FACTORY_DOC / "native-dependencies.svg")
+    s.save(EGL_DOC / "native-dependencies.svg", FACTORY_DOC / "native-dependencies.svg")
 
 
 if __name__ == "__main__":

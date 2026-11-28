@@ -74,6 +74,11 @@ final class Kernel32_windows {
    * DLL with its own C runtime copies the environment block when loaded : set variables first.
    */
   static void setenv(String name, String value) {
+    panamagl.platform.NativeEnvironment.set(name, value);
+  }
+
+  /** Former implementation, kept for reference : see NativeEnvironment. */
+  static void setenvWin32(String name, String value) {
     try (Arena arena = Arena.ofConfined()) {
       int ok = (int) SetEnvironmentVariableW.invokeExact(wide(arena, name), wide(arena, value));
       if (ok == 0)

@@ -13,7 +13,7 @@
  * if not, write to the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
  * 02110-1301, USA
  *******************************************************************************/
-package demos.panamagl.linux;
+package demos.panamagl.egl;
 
 import java.awt.BorderLayout;
 import java.io.File;
@@ -28,7 +28,7 @@ import panamagl.Image;
 import panamagl.canvas.GLCanvasSwing;
 import panamagl.factory.PanamaGLFactory;
 import panamagl.opengl.GL;
-import panamagl.platform.linux.APanamaGLFactory_linux;
+import panamagl.platform.egl.PanamaEGLFactory;
 
 /**
  * A Swing window whose OpenGL rendering goes through a headless EGL context : the window is a
@@ -36,8 +36,11 @@ import panamagl.platform.linux.APanamaGLFactory_linux;
  * OpenGL over Vulkan. The title shows the OpenGL renderer.
  *
  * <pre>
- * GALLIUM_DRIVER=zink mvn -pl panama-gl-samples exec:java -Dexec.mainClass=demos.panamagl.linux.DemoEGL_Onscreen_Swing
+ * GALLIUM_DRIVER=zink mvn -pl panama-gl-samples exec:java -Dexec.mainClass=demos.panamagl.egl.DemoEGL_Onscreen_Swing
  * </pre>
+ *
+ * <p>On Windows, the Mesa driver is selected with -Dpanamagl.windows.opengl (default mesa-d3d12), see
+ * EGLLibraries. On macOS, Mesa is installed with 'brew install mesa mesa-glu'.
  *
  * VM ARGS : --enable-native-access=ALL-UNNAMED -Djava.library.path=.:/usr/lib/x86_64-linux-gnu/
  *
@@ -49,12 +52,9 @@ public class DemoEGL_Onscreen_Swing {
   public static void main(String[] args) throws Exception {
     String screenshot = args.length > 1 && "--screenshot".equals(args[0]) ? args[1] : null;
 
-    PanamaGLFactory factory = PanamaGLFactory.select();
-    if (!(factory instanceof APanamaGLFactory_linux)) {
-      System.err.println("This demo runs on Linux only : " + factory.getClass().getSimpleName());
-      return;
-    }
-    ((APanamaGLFactory_linux) factory).setUseEGL(true);
+    // The EGL factory : a headless EGL context, on Linux, macOS (Mesa of Homebrew) and Windows (Mesa)
+
+    PanamaGLFactory factory = new PanamaEGLFactory();
 
     final JFrame frame = new JFrame(DemoEGL_Onscreen_Swing.class.getSimpleName());
 

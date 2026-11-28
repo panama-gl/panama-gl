@@ -7,12 +7,22 @@ name: Java CI with Maven
 on:
   push:
   pull_request:
-  # Sent by the Build and Deploy workflow of panama-gl-bindings after deploying new bindings :
-  # rebuild and test main against them
+  # Cascade : sent by the Build and Deploy workflow of panama-gl-bindings (built on Windows) after
+  # deploying new bindings : rebuild and test main against them, on macOS only, then trigger the
+  # build of Jzy3D on PanamaGL, on Linux only (job trigger-jzy3d)
   repository_dispatch:
     types: [ bindings-deployed ]
-  # Run on demand, e.g. after deploying the bindings by hand
+  # Run on demand, e.g. after deploying the bindings by hand : all platforms
   workflow_dispatch:
+    inputs:
+      cascade-jzy3d:
+        description: 'Then build Jzy3D on this PanamaGL, on Linux (workflow panamagl.yml of jzy3d-api)'
+        type: boolean
+        default: false
+      jzy3d-ref:
+        description: 'Branch of jzy3d-api to build'
+        type: string
+        default: master
 
 jobs:
   build:
@@ -40,7 +50,7 @@ jobs:
         # The "Tested platforms" job then accepts that the other platforms are not tested : keep its
         # condition in sync with this one.
         os: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(((github.ref == 'refs/heads/main' && github.event_name != 'repository_dispatch') || github.event_name == 'workflow_dispatch')
           && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-15-intel", "windows-latest", "windows-11-arm"]'
           || '["macos-latest"]') }}
 
@@ -93,6 +103,11 @@ jobs:
           Expand-Archive -Path maven.zip -DestinationPath C:\maven
           "C:\maven\apache-maven-$version\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
+
       # -------------------------------------------------------
       # Linux: install OpenGL / GLUT native libraries + virtual display
       # -------------------------------------------------------
@@ -104,7 +119,7 @@ jobs:
 
       # -------------------------------------------------------
       # macOS : Mesa from Homebrew, required by the EGL context tests
-      # (TestEGLContext_linux), which fail without it.
+      # (TestEGLContext of panama-gl-wrappers-egl), which fail without it.
       # -------------------------------------------------------
       - name: Install Mesa (macOS)
         if: runner.os == 'macOS'
@@ -147,6 +162,20 @@ jobs:
           cp panama-gl-ui-awt/target/panamagl-platform.properties surefire-reports/ || true
           for report in */target/site/jacoco/jacoco.csv; do
             [ -f "$report" ] && cp "$report" "surefire-reports/jacoco-${report%%/*}.csv"
+          done
+
+      # A native crash of a forked JVM (e.g. in a driver) leaves hs_err_pid*.log and *.dumpstream
+      # files : print them in the log, and keep them with the reports
+      - name: Print JVM crash logs
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p surefire-reports
+          for log in $(find . -name "hs_err_pid*.log" -o -name "*.dumpstream" | grep -v "^./surefire-reports"); do
+            echo "::group::$log"
+            head -c 20000 "$log"
+            echo "::endgroup::"
+            cp "$log" surefire-reports/ || true
           done
 
       - name: Collect Surefire reports (Windows)
@@ -193,7 +222,7 @@ jobs:
 
   # -------------------------------------------------------
   # OpenGL over Vulkan : run the tests on Linux with a headless
-  # EGL context (PANAMAGL_LINUX_CONTEXT=egl) and Mesa Zink
+  # EGL context (PANAMAGL_FACTORY=egl) and Mesa Zink
   # (GALLIUM_DRIVER=zink) on lavapipe, the CPU Vulkan driver of
   # Mesa (LIBGL_ALWAYS_SOFTWARE=1 lets Zink use a CPU device).
   #
@@ -209,6 +238,8 @@ jobs:
   zink:
     name: Build & Test (OpenGL over Vulkan, Zink)
     runs-on: ubuntu-latest
+    # The cascade from the bindings builds on macOS only
+    if: github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -219,6 +250,11 @@ jobs:
           distribution: temurin
           cache: maven
 
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
+
       - name: Install OpenGL, GLUT, EGL and Vulkan (lavapipe) libraries
         run: |
           sudo apt-get update -q
@@ -228,7 +264,7 @@ jobs:
 
       - name: Build and test with Maven on Zink
         env:
-          PANAMAGL_LINUX_CONTEXT: egl
+          PANAMAGL_FACTORY: egl
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: zink
           JDK_JAVA_OPTIONS: -Dprism.order=sw
@@ -240,8 +276,8 @@ jobs:
 
       - name: Check the renderer is Zink
         run: |
-          report=panama-gl-wrappers-linux/target/surefire-reports/TEST-panamagl.platform.linux.TestEGLContext_linux_Zink.xml
-          grep -o "TestEGLContext_linux_Zink : [^&<]*" "$report"
+          report=panama-gl-wrappers-egl/target/surefire-reports/TEST-panamagl.platform.egl.TestEGLContext_Zink.xml
+          grep -o "TestEGLContext_Zink : [^&<]*" "$report"
           grep -q "zink Vulkan" "$report"
           ! grep -q "<skipped" "$report"
 
@@ -257,9 +293,17 @@ jobs:
           java --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true \
             -Djava.library.path=/usr/lib/x86_64-linux-gnu \
             -cp "panama-gl-samples/target/classes:$(cat panama-gl-samples/cp.txt)" \
-            demos.panamagl.linux.DemoEGL_Offscreen demo-zink/DemoEGL_Offscreen_Zink.png 480 360 50 \
+            demos.panamagl.egl.DemoEGL_Offscreen demo-zink/DemoEGL_Offscreen_Zink.png 480 360 50 \
             | tee demo-zink/output.txt
           grep -q "Over Vulkan (Zink) : true" demo-zink/output.txt
+
+      # The same driver chosen in Java (PanamaEGLFactory.zink), without environment variable
+      - name: Run DemoEGL_Vulkan, Zink chosen in Java
+        run: |
+          env -u GALLIUM_DRIVER -u LIBGL_ALWAYS_SOFTWARE java --enable-native-access=ALL-UNNAMED \
+            -Djava.awt.headless=true -Djava.library.path=/usr/lib/x86_64-linux-gnu \
+            -cp "panama-gl-samples/target/classes:$(cat panama-gl-samples/cp.txt)" \
+            demos.panamagl.egl.DemoEGL_Vulkan --cpu demo-zink/vulkan | tee demo-zink/vulkan.txt
 
       - name: Collect Surefire reports
         if: always()
@@ -294,20 +338,26 @@ jobs:
   # Builds of mmozeiko/build-mesa.
   # -------------------------------------------------------
   windows-mesa:
-    name: Rendering (windows, ${{ matrix.opengl }})
+    name: Rendering (windows, ${{ matrix.opengl }}${{ matrix.factory && format(', {0}', matrix.factory) || '' }})
     runs-on: windows-latest
+    # The cascade from the bindings builds on macOS only
+    if: github.event_name != 'repository_dispatch'
     strategy:
       fail-fast: false
       matrix:
         # Mesa of panama-gl-bindings-windows-mesa, selected by PANAMAGL_WINDOWS_OPENGL. Mesa d3d12
         # is tested by the build job.
-        opengl:
+        include:
           # OpenGL on the CPU
-          - mesa-llvmpipe
+          - opengl: mesa-llvmpipe
           # OpenGL over Vulkan, on lavapipe (Vulkan on the CPU)
-          - mesa-zink-lavapipe
+          - opengl: mesa-zink-lavapipe
+          # An EGL context (libEGL.dll of the bundle) on OpenGL on the CPU
+          - opengl: mesa-llvmpipe
+            factory: egl
     env:
       PANAMAGL_WINDOWS_OPENGL: ${{ matrix.opengl }}
+      PANAMAGL_FACTORY: ${{ matrix.factory }}
     steps:
       - uses: actions/checkout@v4
 
@@ -317,6 +367,12 @@ jobs:
           java-version: '22'
           distribution: temurin
           cache: maven
+
+      # The bindings are redeployed with the same version : on demand, use the deployed ones
+      - name: Remove cached bindings
+        if: github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: rm -rf ~/.m2/repository/org/jzy3d/panama-gl-bindings*
 
       - name: Install Maven if missing
         shell: pwsh
@@ -328,6 +384,11 @@ jobs:
             -OutFile maven.zip
           Expand-Archive -Path maven.zip -DestinationPath C:\maven
           "C:\maven\apache-maven-$version\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
 
       - name: Build
         shell: pwsh
@@ -362,20 +423,20 @@ jobs:
         run: |
           # PowerShell splits unquoted -Dname.with.dots=value arguments : quote them
           mvn --batch-mode package --file pom.xml -pl panama-gl-samples -am "-Djacoco.skip=true" `
-            "-Dtest=TestMesa_windows,TestBackendRendering,TestRenderingBackend" "-Dsurefire.failIfNoSpecifiedTests=false"
+            "-Dtest=TestMesa_windows,TestEGLContext,TestBackendRendering,TestRenderingBackend" "-Dsurefire.failIfNoSpecifiedTests=false"
 
       - name: Upload renderings
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: renderings-windows-${{ matrix.opengl }}
+          name: renderings-windows-${{ matrix.opengl }}${{ matrix.factory && format('-{0}', matrix.factory) || '' }}
           path: panama-gl-samples/target/renderings
           if-no-files-found: ignore
 
   # -------------------------------------------------------
   # macOS : render the reference scene with the OpenGL of Mesa
   # (Homebrew), through a headless EGL context of Mesa
-  # (PANAMAGL_FACTORY=mesa-egl), rather than Apple OpenGL :
+  # (PANAMAGL_FACTORY=egl), rather than Apple OpenGL :
   # - llvmpipe : OpenGL on the CPU ;
   # - zink over KosmicKrisp : OpenGL over Vulkan over Metal ;
   # - zink over MoltenVK : OpenGL over Vulkan over Metal.
@@ -385,6 +446,8 @@ jobs:
   macos-mesa:
     name: Rendering (macos, Mesa ${{ matrix.driver }}${{ matrix.vulkan && format(' over {0}', matrix.vulkan) || '' }})
     runs-on: macos-latest
+    # The cascade from the bindings builds on macOS only
+    if: github.event_name != 'repository_dispatch'
     # Zink over Metal is experimental : KosmicKrisp finds no device on the runner, and MoltenVK lacks
     # the nullDescriptor feature that Zink requires. Failures are reported in the comparison.
     continue-on-error: ${{ matrix.experimental == true }}
@@ -411,6 +474,11 @@ jobs:
           distribution: temurin
           cache: maven
 
+      # maven.jzy3d.org sometimes times out or cuts the large Mesa jar : download the bindings with retries
+      - name: Download the bindings
+        shell: bash
+        run: .github/scripts/resolve-bindings.sh
+
       - name: Install Mesa, GLU, the Vulkan loader and MoltenVK with Homebrew
         run: |
           brew install mesa mesa-glu vulkan-loader molten-vk
@@ -422,12 +490,23 @@ jobs:
 
       - name: Render the scenes
         env:
-          PANAMAGL_FACTORY: mesa-egl
+          PANAMAGL_FACTORY: egl
           GALLIUM_DRIVER: ${{ matrix.driver }}
           VK_DRIVER_FILES: ${{ matrix.icd }}
         run: |
           mvn --batch-mode package --file pom.xml -pl panama-gl-samples -am -Djacoco.skip=true \
-            -Dtest=TestEGLContext_linux,TestBackendRendering,TestRenderingBackend -Dsurefire.failIfNoSpecifiedTests=false
+            -Dtest=TestEGLContext,TestBackendRendering,TestRenderingBackend -Dsurefire.failIfNoSpecifiedTests=false
+
+      # Zink over Vulkan over Metal chosen in Java (PanamaEGLFactory.zinkOverMetal) : experimental
+      - name: Run DemoEGL_Metal
+        if: matrix.driver == 'zink'
+        run: |
+          # Classpath of the modules built by this reactor, rather than of released PanamaGL jars
+          mvn --batch-mode -q -pl panama-gl-samples -am package dependency:build-classpath \
+            -DskipTests -Djacoco.skip=true -Dmdep.outputFile=cp.txt
+          java --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true \
+            -cp "panama-gl-samples/target/classes:$(cat panama-gl-samples/cp.txt)" \
+            demos.panamagl.egl.DemoEGL_Metal ${{ matrix.vulkan == 'moltenvk' && '--moltenvk' || '' }} target/egl-metal
 
       - name: Upload renderings
         uses: actions/upload-artifact@v4
@@ -445,7 +524,7 @@ jobs:
     name: Rendering comparison
     runs-on: ubuntu-latest
     needs: [ build, zink, windows-mesa, macos-mesa ]
-    if: always()
+    if: always() && github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -504,7 +583,7 @@ jobs:
     name: Tested platforms
     runs-on: ubuntu-latest
     needs: build
-    if: always()
+    if: always() && github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -530,8 +609,10 @@ jobs:
               --allow-untested "PanamaGLFactory_macOS:x86_64:$reason"
             )
           fi
+          # The factories selected by default on each OS. The EGL factory, only used when requested,
+          # is tested by TestEGLContext in the build of every OS.
           python3 .github/scripts/tested_platforms.py reports \
-            panama-gl-wrappers-*/src/main/resources/META-INF/services/panamagl.factory.PanamaGLFactory \
+            panama-gl-wrappers-{linux,macos,windows}/src/main/resources/META-INF/services/panamagl.factory.PanamaGLFactory \
             --output tested-platforms.md "${allow[@]}"
 
       - uses: actions/upload-artifact@v4
@@ -550,7 +631,7 @@ jobs:
     name: Test coverage
     runs-on: ubuntu-latest
     needs: build
-    if: always()
+    if: always() && github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -568,6 +649,43 @@ jobs:
           name: coverage
           path: coverage.md
           if-no-files-found: ignore
+
+  # -------------------------------------------------------
+  # Cascade to Jzy3D : build Jzy3D on this PanamaGL, on Linux
+  # only, with the workflow panamagl.yml of jzy3d-api, which
+  # builds PanamaGL from this branch then Jzy3D.
+  # Runs after the cascade from the bindings, on push to main,
+  # and on demand with the input cascade-jzy3d.
+  # Needs the secret JZY3D_DISPATCH_TOKEN : a token with the
+  # permission "Contents : read and write" on jzy3d/jzy3d-api.
+  # -------------------------------------------------------
+  trigger-jzy3d:
+    runs-on: ubuntu-latest
+    needs: build
+    if: >-
+      github.event_name == 'repository_dispatch'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'workflow_dispatch' && inputs.cascade-jzy3d)
+    permissions: {}
+    steps:
+      - name: Trigger the build of Jzy3D on PanamaGL (Linux)
+        env:
+          GH_TOKEN: ${{ secrets.JZY3D_DISPATCH_TOKEN }}
+          PANAMAGL_REF: ${{ github.ref_name }}
+          JZY3D_REF: ${{ inputs.jzy3d-ref || 'master' }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret JZY3D_DISPATCH_TOKEN is missing : the build of Jzy3D is not triggered"
+            exit 1
+          fi
+          gh api repos/jzy3d/jzy3d-api/dispatches \
+            -f event_type=panamagl-built \
+            -f "client_payload[panamagl_ref]=$PANAMAGL_REF" \
+            -f "client_payload[jzy3d_ref]=$JZY3D_REF" \
+            -f "client_payload[os]=ubuntu-latest" \
+            -f "client_payload[java]=25" \
+            -f "client_payload[run_url]=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "Jzy3D ($JZY3D_REF) triggered on PanamaGL $PANAMAGL_REF, Linux, JDK 25"
 
   # -------------------------------------------------------
   # Deploy to the Jzy3d Maven FTP repository.

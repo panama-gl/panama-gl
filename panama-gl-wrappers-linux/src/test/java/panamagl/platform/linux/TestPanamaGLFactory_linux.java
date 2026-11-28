@@ -30,6 +30,10 @@ public class TestPanamaGLFactory_linux extends LinuxTest{
     if (!checkPlatform(new PlatformMatcher_linux()))
       return;
   
+    // The factory selected by default : not when another one is requested by name (e.g. egl)
+    org.junit.Assume.assumeTrue("factory requested by " + PanamaGLFactory.FACTORY_ENVIRONMENT,
+        panamagl.platform.Settings.get(PanamaGLFactory.FACTORY_PROPERTY, PanamaGLFactory.FACTORY_ENVIRONMENT).isEmpty());
+
     // When seek a factory
     PanamaGLFactory f = PanamaGLFactory.select();
     
