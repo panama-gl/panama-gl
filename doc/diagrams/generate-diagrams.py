@@ -136,7 +136,7 @@ def egl_gl_glext():
     s.arrow(650, 140, 650, 290)
     s.text(656, 175, "glGenFramebuffers...", size=11, font=MONO, color="#444")
     s.box(750, 200, 280, 160, ["GLFunctionLoader_egl", "eglGetProcAddress, given to",
-                               "the GL binding and the FBO", "by PanamaGLFactory_egl.",
+                               "the GL binding and the FBO", "by PanamaEGLFactory.",
                                "Resolved at the first call,", "then cached."], BINDING)
     s.arrow(750, 325, 682, 325)
     s.text(716, 316, "pointer", size=11, font=MONO, color="#444", anchor="middle")

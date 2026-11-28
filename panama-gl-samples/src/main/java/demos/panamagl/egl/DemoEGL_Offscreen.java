@@ -27,7 +27,7 @@ import panamagl.offscreen.FBO;
 import panamagl.offscreen.FBOReader_AWT;
 import panamagl.opengl.GL;
 import panamagl.opengl.GLError;
-import panamagl.platform.egl.PanamaGLFactory_egl;
+import panamagl.platform.egl.PanamaEGLFactory;
 import panamagl.platform.egl.EGLContext;
 
 /**
@@ -65,7 +65,7 @@ public class DemoEGL_Offscreen {
 
     // The EGL factory : a headless EGL context, on Linux, macOS (Mesa of Homebrew) and Windows (Mesa)
 
-    PanamaGLFactory factory = new PanamaGLFactory_egl();
+    PanamaGLFactory factory = new PanamaEGLFactory();
 
     EGLContext context = (EGLContext) factory.newGLContext();
     GL gl = factory.newGL();

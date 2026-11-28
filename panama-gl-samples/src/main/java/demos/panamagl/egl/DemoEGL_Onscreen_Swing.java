@@ -28,7 +28,7 @@ import panamagl.Image;
 import panamagl.canvas.GLCanvasSwing;
 import panamagl.factory.PanamaGLFactory;
 import panamagl.opengl.GL;
-import panamagl.platform.egl.PanamaGLFactory_egl;
+import panamagl.platform.egl.PanamaEGLFactory;
 
 /**
  * A Swing window whose OpenGL rendering goes through a headless EGL context : the window is a
@@ -54,7 +54,7 @@ public class DemoEGL_Onscreen_Swing {
 
     // The EGL factory : a headless EGL context, on Linux, macOS (Mesa of Homebrew) and Windows (Mesa)
 
-    PanamaGLFactory factory = new PanamaGLFactory_egl();
+    PanamaGLFactory factory = new PanamaEGLFactory();
 
     final JFrame frame = new JFrame(DemoEGL_Onscreen_Swing.class.getSimpleName());
 

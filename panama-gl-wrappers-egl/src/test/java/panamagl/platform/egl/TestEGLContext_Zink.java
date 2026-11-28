@@ -33,7 +33,7 @@ public class TestEGLContext_Zink {
     context.init();
 
     try {
-      GL gl = new PanamaGLFactory_egl().newGL();
+      GL gl = new PanamaEGLFactory().newGL();
       GLProfile profile = new GLProfile(gl);
       System.out.println("TestEGLContext_Zink : " + profile.getVersion() + " / "
           + profile.getRenderer());
@@ -44,7 +44,7 @@ public class TestEGLContext_Zink {
       Assert.assertTrue(profile.getVersion(), profile.getVersion().contains("Compatibility"));
 
       // When clearing a FBO and drawing a point with immediate mode
-      FBO fbo = new PanamaGLFactory_egl().newFBO(W, H);
+      FBO fbo = new PanamaEGLFactory().newFBO(W, H);
       fbo.prepare(gl);
       gl.glViewport(0, 0, W, H);
       gl.glClearColor(0, 1, 0, 1);

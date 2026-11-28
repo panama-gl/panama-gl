@@ -62,7 +62,7 @@ Voir aussi [OpenGL-Ecosystem.md](OpenGL-Ecosystem.md) : les libs, les couches (G
 
 * `EGLContext` (module `panama-gl-wrappers-egl`) : contexte OpenGL **headless** via EGL `surfaceless` (7 downcalls FFM
   écrits à la main, sans JExtract). Profil *compatibility* demandé.
-* Sélection par `-Dpanamagl.factory=egl` (`PanamaGLFactory_egl`) ; GLX reste le
+* Sélection par `-Dpanamagl.factory=egl` (`PanamaEGLFactory`) ; GLX reste le
   défaut.
 * `TestEGLContext` : triangle en mode immédiat → `FBO_linux` → `readPixels` → pixels
   vérifiés.

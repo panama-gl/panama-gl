@@ -9,7 +9,7 @@
 
 	<!-- Headless OpenGL contexts created with EGL, on Linux, macOS and Windows (Mesa), selected with
 	     -Dpanamagl.factory=egl. It depends on the wrappers of the three OS : its jar alone runs on any
-	     of them, and the GL binding is chosen by the ABI of the OpenGL library (see PanamaGLFactory_egl). -->
+	     of them, and the GL binding is chosen by the ABI of the OpenGL library (see PanamaEGLFactory). -->
 	<artifactId>panama-gl-wrappers-egl</artifactId>
 	<name>Panama GL Wrappers - EGL</name>
 

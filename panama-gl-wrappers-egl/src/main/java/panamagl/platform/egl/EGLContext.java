@@ -38,7 +38,7 @@ import panamagl.platform.windows.NativeLibLoader_windows.OpenGL;
  * the context never needs a window. EGL lets the driver loader choose the OpenGL implementation,
  * which makes it possible to run the unchanged {@link panamagl.opengl.GL} calls on OpenGL
  * implementations layered over another graphics API, such as Mesa Zink (OpenGL over Vulkan). It is
- * created by {@link PanamaGLFactory_egl}, selected by name :
+ * created by {@link PanamaEGLFactory}, selected by name :
  *
  * <pre>
  * -Dpanamagl.factory=egl             or the environment variable PANAMAGL_FACTORY=egl

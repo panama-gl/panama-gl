@@ -26,8 +26,8 @@ public class TestEGLContext_GLUT {
     context.init();
 
     try {
-      GL gl = new PanamaGLFactory_egl().newGL();
-      FBO fbo = new PanamaGLFactory_egl().newFBO(W, H);
+      GL gl = new PanamaEGLFactory().newGL();
+      FBO fbo = new PanamaEGLFactory().newFBO(W, H);
       fbo.prepare(gl);
 
       gl.glViewport(0, 0, W, H);

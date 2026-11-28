@@ -40,7 +40,7 @@ import panamagl.Image;
 import panamagl.canvas.GLCanvasSwing;
 import panamagl.factory.PanamaGLFactory;
 import panamagl.opengl.GL;
-import panamagl.platform.egl.PanamaGLFactory_egl;
+import panamagl.platform.egl.PanamaEGLFactory;
 
 /**
  * The scenes used to compare the rendering backends ({@link Scenes}), animated in a Swing window.
@@ -85,7 +85,7 @@ public class DemoScenes_Onscreen_Swing {
     }
 
     // --egl : the EGL factory, as -Dpanamagl.factory=egl
-    PanamaGLFactory factory = egl ? new PanamaGLFactory_egl() : SceneRenderer.defaultFactory();
+    PanamaGLFactory factory = egl ? new PanamaEGLFactory() : SceneRenderer.defaultFactory();
 
     List<String> names = Scenes.all().stream().map(s -> s.get().getName()).toList();
     SceneListener listener = new SceneListener(first != null ? first : names.get(1));

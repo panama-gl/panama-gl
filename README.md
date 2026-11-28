@@ -487,7 +487,7 @@ The module `panama-gl-wrappers-egl` creates **headless EGL contexts**, which nee
 
 * the environment variable `PANAMAGL_FACTORY=egl`,
 * or the system property `-Dpanamagl.factory=egl`,
-* or `new PanamaGLFactory_egl()`.
+* or `new PanamaEGLFactory()`.
 
 An unknown factory name fails with the list of the factories in the classpath.
 
@@ -522,6 +522,8 @@ From PanamaGL to the hardware, through EGL, Mesa, Zink, Vulkan, Metal or Direct3
 The CI renders the scenes on each of these paths and compares the images (`TestBackendRendering`, job `Rendering comparison`). The native dependencies of each configuration :
 
 <img src="panama-gl-api/src/main/java/panamagl/factory/doc-files/native-dependencies.svg"/>
+
+The driver of Mesa can also be chosen in Java, before the first context, instead of environment variables : `new PanamaEGLFactory().llvmpipe()`, `.zink(cpu)` (OpenGL over Vulkan, `cpu` for lavapipe) or, on macOS, `.zinkOverMetal(VulkanOverMetal.KOSMICKRISP | MOLTENVK)` (OpenGL over Vulkan over Metal). They set the variables Mesa reads in the environment of the process (`NativeEnvironment`), or select the Mesa bundle on Windows. The samples [`DemoEGL_Vulkan`](panama-gl-samples/src/main/java/demos/panamagl/egl/DemoEGL_Vulkan.java) and [`DemoEGL_Metal`](panama-gl-samples/src/main/java/demos/panamagl/egl/DemoEGL_Metal.java) render the scenes this way.
 
 The demos [`DemoEGL_Offscreen`](panama-gl-samples/src/main/java/demos/panamagl/egl/DemoEGL_Offscreen.java) (headless, saves a PNG) and [`DemoEGL_Onscreen_Swing`](panama-gl-samples/src/main/java/demos/panamagl/egl/DemoEGL_Onscreen_Swing.java) show both. The CI job `Build & Test (OpenGL over Vulkan, Zink)` runs the tests this way. See [OpenGL-Ecosystem.md](doc/OpenGL-Ecosystem.md) (in French) for EGL, GLVND, Zink and the other layers, and [Vulkan-Metal-Backends.md](doc/Vulkan-Metal-Backends.md) for the plan towards Vulkan and Metal.
 

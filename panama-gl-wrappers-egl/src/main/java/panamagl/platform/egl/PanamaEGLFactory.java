@@ -23,7 +23,11 @@ import panamagl.offscreen.OffscreenRenderer;
 import panamagl.opengl.AGL;
 import panamagl.opengl.GL;
 import panamagl.opengl.GLContext;
+import java.nio.file.Path;
+import panamagl.platform.NativeEnvironment;
 import panamagl.platform.Platform;
+import panamagl.platform.Settings;
+import panamagl.platform.windows.NativeLibLoader_windows;
 import panamagl.platform.egl.EGLLibraries.OS;
 import panamagl.platform.linux.FBO_linux;
 import panamagl.platform.linux.GL_linux;
@@ -53,11 +57,98 @@ import panamagl.platform.windows.GL_windows;
  *
  * The module depends on the wrappers of the three OS, so that its jar alone runs on any of them, as
  * <code>panama-gl-wrappers-all</code>, which contains it.
+ *
+ * <h2>Choosing the driver of Mesa in Java</h2>
+ *
+ * Instead of environment variables set before starting the JVM, the driver can be chosen in Java,
+ * before the first context : {@link #llvmpipe()}, {@link #zink(boolean)} (OpenGL over Vulkan), or
+ * {@link #zinkOverMetal(VulkanOverMetal)} (OpenGL over Vulkan over Metal, on macOS). They set the
+ * variables Mesa and the Vulkan loader read in the environment of the process (see
+ * {@link NativeEnvironment}), or the Mesa bundle on Windows.
+ *
+ * <pre>
+ * PanamaGLFactory factory = new PanamaEGLFactory().zink(true); // Zink on lavapipe (CPU)
+ * </pre>
  */
-public class PanamaGLFactory_egl extends APanamaGLFactory {
-  protected boolean debug = Debug.check(PanamaGLFactory_egl.class);
+public class PanamaEGLFactory extends APanamaGLFactory {
+  protected boolean debug = Debug.check(PanamaEGLFactory.class);
 
   protected EGLContext context;
+
+  /** The Vulkan drivers implemented over Metal, on macOS. */
+  public enum VulkanOverMetal {
+    /** KosmicKrisp, the Vulkan driver of Mesa over Metal (Homebrew : mesa). */
+    KOSMICKRISP,
+    /** MoltenVK, of the Khronos Vulkan SDK (Homebrew : molten-vk). */
+    MOLTENVK
+  }
+
+  /** OpenGL on the CPU : Mesa llvmpipe. */
+  public PanamaEGLFactory llvmpipe() {
+    checkNoContextYet();
+    if (OS.current() == OS.WINDOWS)
+      System.setProperty(NativeLibLoader_windows.OPENGL_PROPERTY, "mesa-llvmpipe");
+    else
+      NativeEnvironment.set("GALLIUM_DRIVER", "llvmpipe");
+    return this;
+  }
+
+  /**
+   * OpenGL over Vulkan with Mesa Zink.
+   *
+   * @param cpu true to use a Vulkan driver running on the CPU (lavapipe), e.g. without GPU ; false
+   *        for the Vulkan driver of the GPU.
+   */
+  public PanamaEGLFactory zink(boolean cpu) {
+    checkNoContextYet();
+    if (OS.current() == OS.WINDOWS) {
+      System.setProperty(NativeLibLoader_windows.OPENGL_PROPERTY, cpu ? "mesa-zink-lavapipe" : "mesa-zink");
+    } else {
+      NativeEnvironment.set("GALLIUM_DRIVER", "zink");
+      if (cpu)
+        NativeEnvironment.set("LIBGL_ALWAYS_SOFTWARE", "1");
+    }
+    return this;
+  }
+
+  /**
+   * macOS : OpenGL over Vulkan with Mesa Zink, Vulkan over Metal with the given driver of
+   * Homebrew, declared to the Vulkan loader with <code>VK_DRIVER_FILES</code>.
+   *
+   * @throws UnsupportedOperationException on another OS.
+   * @throws IllegalStateException if the Vulkan driver is not installed, telling how to install it.
+   */
+  public PanamaEGLFactory zinkOverMetal(VulkanOverMetal driver) {
+    if (OS.current() != OS.MACOS)
+      throw new UnsupportedOperationException("Metal is the graphics API of macOS");
+    checkNoContextYet();
+    Path icd = icd(driver);
+    NativeEnvironment.set("GALLIUM_DRIVER", "zink");
+    NativeEnvironment.set("VK_DRIVER_FILES", icd.toString());
+    // name read by the Vulkan loaders older than 1.3.207
+    NativeEnvironment.set("VK_ICD_FILENAMES", icd.toString());
+    return this;
+  }
+
+  /** @return the ICD manifest of a Vulkan driver over Metal installed by Homebrew. */
+  static Path icd(VulkanOverMetal driver) {
+    String homebrew = EGLLibraries.homebrew();
+    String cpu = System.getProperty("os.arch").contains("aarch64") ? "aarch64" : "x86_64";
+    Path path = driver == VulkanOverMetal.KOSMICKRISP
+        ? Path.of(homebrew, "opt/mesa/share/vulkan/icd.d", "kosmickrisp_mesa_icd." + cpu + ".json")
+        : Path.of(homebrew, "opt/molten-vk/etc/vulkan/icd.d/MoltenVK_icd.json");
+    String install = driver == VulkanOverMetal.KOSMICKRISP
+        ? "install it with 'brew install mesa vulkan-loader'"
+        : "install it with 'brew install molten-vk vulkan-loader'";
+    return Settings.file(null, path, true, "Vulkan driver " + driver + " : " + install).get();
+  }
+
+  /** Mesa reads its drivers once, when the first context is created. */
+  protected void checkNoContextYet() {
+    if (EGLContext.isUsed())
+      throw new IllegalStateException("The driver of Mesa must be chosen before the first EGL "
+          + "context of the process : Mesa reads it once");
+  }
 
   @Override
   public String getName() {
@@ -87,7 +178,7 @@ public class PanamaGLFactory_egl extends APanamaGLFactory {
   public GLContext newGLContext() {
     context = new EGLContext();
     context.init();
-    Debug.debug(debug, "PanamaGLFactory_egl : " + context.getRenderer() + " / " + context.getVersion());
+    Debug.debug(debug, "PanamaEGLFactory : " + context.getRenderer() + " / " + context.getVersion());
     return context;
   }
 

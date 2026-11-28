@@ -7,12 +7,22 @@ name: Java CI with Maven
 on:
   push:
   pull_request:
-  # Sent by the Build and Deploy workflow of panama-gl-bindings after deploying new bindings :
-  # rebuild and test main against them
+  # Cascade : sent by the Build and Deploy workflow of panama-gl-bindings (built on Windows) after
+  # deploying new bindings : rebuild and test main against them, on macOS only, then trigger the
+  # build of Jzy3D on PanamaGL, on Linux only (job trigger-jzy3d)
   repository_dispatch:
     types: [ bindings-deployed ]
-  # Run on demand, e.g. after deploying the bindings by hand
+  # Run on demand, e.g. after deploying the bindings by hand : all platforms
   workflow_dispatch:
+    inputs:
+      cascade-jzy3d:
+        description: 'Then build Jzy3D on this PanamaGL, on Linux (workflow panamagl.yml of jzy3d-api)'
+        type: boolean
+        default: false
+      jzy3d-ref:
+        description: 'Branch of jzy3d-api to build'
+        type: string
+        default: master
 
 jobs:
   build:
@@ -40,7 +50,7 @@ jobs:
         # The "Tested platforms" job then accepts that the other platforms are not tested : keep its
         # condition in sync with this one.
         os: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(((github.ref == 'refs/heads/main' && github.event_name != 'repository_dispatch') || github.event_name == 'workflow_dispatch')
           && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-15-intel", "windows-latest", "windows-11-arm"]'
           || '["macos-latest"]') }}
 
@@ -209,6 +219,8 @@ jobs:
   zink:
     name: Build & Test (OpenGL over Vulkan, Zink)
     runs-on: ubuntu-latest
+    # The cascade from the bindings builds on macOS only
+    if: github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -261,6 +273,14 @@ jobs:
             | tee demo-zink/output.txt
           grep -q "Over Vulkan (Zink) : true" demo-zink/output.txt
 
+      # The same driver chosen in Java (PanamaEGLFactory.zink), without environment variable
+      - name: Run DemoEGL_Vulkan, Zink chosen in Java
+        run: |
+          env -u GALLIUM_DRIVER -u LIBGL_ALWAYS_SOFTWARE java --enable-native-access=ALL-UNNAMED \
+            -Djava.awt.headless=true -Djava.library.path=/usr/lib/x86_64-linux-gnu \
+            -cp "panama-gl-samples/target/classes:$(cat panama-gl-samples/cp.txt)" \
+            demos.panamagl.egl.DemoEGL_Vulkan --cpu demo-zink/vulkan | tee demo-zink/vulkan.txt
+
       - name: Collect Surefire reports
         if: always()
         run: |
@@ -296,6 +316,8 @@ jobs:
   windows-mesa:
     name: Rendering (windows, ${{ matrix.opengl }}${{ matrix.factory && format(', {0}', matrix.factory) || '' }})
     runs-on: windows-latest
+    # The cascade from the bindings builds on macOS only
+    if: github.event_name != 'repository_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -395,6 +417,8 @@ jobs:
   macos-mesa:
     name: Rendering (macos, Mesa ${{ matrix.driver }}${{ matrix.vulkan && format(' over {0}', matrix.vulkan) || '' }})
     runs-on: macos-latest
+    # The cascade from the bindings builds on macOS only
+    if: github.event_name != 'repository_dispatch'
     # Zink over Metal is experimental : KosmicKrisp finds no device on the runner, and MoltenVK lacks
     # the nullDescriptor feature that Zink requires. Failures are reported in the comparison.
     continue-on-error: ${{ matrix.experimental == true }}
@@ -439,6 +463,17 @@ jobs:
           mvn --batch-mode package --file pom.xml -pl panama-gl-samples -am -Djacoco.skip=true \
             -Dtest=TestEGLContext,TestBackendRendering,TestRenderingBackend -Dsurefire.failIfNoSpecifiedTests=false
 
+      # Zink over Vulkan over Metal chosen in Java (PanamaEGLFactory.zinkOverMetal) : experimental
+      - name: Run DemoEGL_Metal
+        if: matrix.driver == 'zink'
+        run: |
+          # Classpath of the modules built by this reactor, rather than of released PanamaGL jars
+          mvn --batch-mode -q -pl panama-gl-samples -am package dependency:build-classpath \
+            -DskipTests -Djacoco.skip=true -Dmdep.outputFile=cp.txt
+          java --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true \
+            -cp "panama-gl-samples/target/classes:$(cat panama-gl-samples/cp.txt)" \
+            demos.panamagl.egl.DemoEGL_Metal ${{ matrix.vulkan == 'moltenvk' && '--moltenvk' || '' }} target/egl-metal
+
       - name: Upload renderings
         uses: actions/upload-artifact@v4
         if: always()
@@ -455,7 +490,7 @@ jobs:
     name: Rendering comparison
     runs-on: ubuntu-latest
     needs: [ build, zink, windows-mesa, macos-mesa ]
-    if: always()
+    if: always() && github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -514,7 +549,7 @@ jobs:
     name: Tested platforms
     runs-on: ubuntu-latest
     needs: build
-    if: always()
+    if: always() && github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -562,7 +597,7 @@ jobs:
     name: Test coverage
     runs-on: ubuntu-latest
     needs: build
-    if: always()
+    if: always() && github.event_name != 'repository_dispatch'
     steps:
       - uses: actions/checkout@v4
 
@@ -580,6 +615,43 @@ jobs:
           name: coverage
           path: coverage.md
           if-no-files-found: ignore
+
+  # -------------------------------------------------------
+  # Cascade to Jzy3D : build Jzy3D on this PanamaGL, on Linux
+  # only, with the workflow panamagl.yml of jzy3d-api, which
+  # builds PanamaGL from this branch then Jzy3D.
+  # Runs after the cascade from the bindings, on push to main,
+  # and on demand with the input cascade-jzy3d.
+  # Needs the secret JZY3D_DISPATCH_TOKEN : a token with the
+  # permission "Contents : read and write" on jzy3d/jzy3d-api.
+  # -------------------------------------------------------
+  trigger-jzy3d:
+    runs-on: ubuntu-latest
+    needs: build
+    if: >-
+      github.event_name == 'repository_dispatch'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'workflow_dispatch' && inputs.cascade-jzy3d)
+    permissions: {}
+    steps:
+      - name: Trigger the build of Jzy3D on PanamaGL (Linux)
+        env:
+          GH_TOKEN: ${{ secrets.JZY3D_DISPATCH_TOKEN }}
+          PANAMAGL_REF: ${{ github.ref_name }}
+          JZY3D_REF: ${{ inputs.jzy3d-ref || 'master' }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret JZY3D_DISPATCH_TOKEN is missing : the build of Jzy3D is not triggered"
+            exit 1
+          fi
+          gh api repos/jzy3d/jzy3d-api/dispatches \
+            -f event_type=panamagl-built \
+            -f "client_payload[panamagl_ref]=$PANAMAGL_REF" \
+            -f "client_payload[jzy3d_ref]=$JZY3D_REF" \
+            -f "client_payload[os]=ubuntu-latest" \
+            -f "client_payload[java]=25" \
+            -f "client_payload[run_url]=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "Jzy3D ($JZY3D_REF) triggered on PanamaGL $PANAMAGL_REF, Linux, JDK 25"
 
   # -------------------------------------------------------
   # Deploy to the Jzy3d Maven FTP repository.

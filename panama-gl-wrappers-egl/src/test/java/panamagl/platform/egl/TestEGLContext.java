@@ -42,7 +42,7 @@ public class TestEGLContext {
       Assume.assumeTrue("Mesa for Windows not in the classpath", NativeBundle.exists("mesa-d3d12"));
   }
 
-  static PanamaGLFactory_egl factory = new PanamaGLFactory_egl();
+  static PanamaEGLFactory factory = new PanamaEGLFactory();
 
   /** @return a GL binding resolving its functions with EGL, for the ABI of the OS. */
   static GL newGL() {
@@ -102,13 +102,13 @@ public class TestEGLContext {
       // When requesting the EGL factory by name
       System.setProperty(PanamaGLFactory.FACTORY_PROPERTY, "egl");
       PanamaGLFactory selected = PanamaGLFactory.select();
-      Assert.assertTrue(selected instanceof PanamaGLFactory_egl);
+      Assert.assertTrue(selected instanceof PanamaEGLFactory);
       Assert.assertEquals("egl", selected.getName());
 
       // When requesting none : the factory of the OS, never EGL
       System.clearProperty(PanamaGLFactory.FACTORY_PROPERTY);
       if (System.getenv(PanamaGLFactory.FACTORY_ENVIRONMENT) == null)
-        Assert.assertFalse(PanamaGLFactory.select() instanceof PanamaGLFactory_egl);
+        Assert.assertFalse(PanamaGLFactory.select() instanceof PanamaEGLFactory);
 
       // When requesting an unknown factory : an explicit error
       System.setProperty(PanamaGLFactory.FACTORY_PROPERTY, "vulkan");
@@ -128,7 +128,7 @@ public class TestEGLContext {
 
   @Test
   public void factoryCreatesEGLContext() {
-    PanamaGLFactory_egl factory = new PanamaGLFactory_egl();
+    PanamaEGLFactory factory = new PanamaEGLFactory();
     GLContext context = factory.newGLContext();
 
     // Then
@@ -304,7 +304,7 @@ public class TestEGLContext {
 
   @Test
   public void renderImmediateModeInFBO() {
-    PanamaGLFactory_egl factory = new PanamaGLFactory_egl();
+    PanamaEGLFactory factory = new PanamaEGLFactory();
     factory.newGLContext();
 
     GL gl = factory.newGL();

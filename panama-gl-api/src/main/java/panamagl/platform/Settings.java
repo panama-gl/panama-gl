@@ -57,8 +57,12 @@ public final class Settings {
   /** The logger of the warnings. */
   public static final System.Logger LOGGER = System.getLogger("panamagl");
 
-  /** Reads an environment variable : {@link System#getenv(String)}, replaceable by tests. */
-  static Function<String, String> environment = System::getenv;
+  /**
+   * Reads an environment variable : the value set by {@link NativeEnvironment#set(String, String)}
+   * in this JVM if any, else {@link System#getenv(String)}. Replaceable by tests.
+   */
+  static Function<String, String> environment =
+      name -> NativeEnvironment.getSet(name).orElseGet(() -> System.getenv(name));
 
   /** Receives the warnings : the logger, replaceable by tests. */
   static Consumer<String> warnings = message -> LOGGER.log(System.Logger.Level.WARNING, message);
